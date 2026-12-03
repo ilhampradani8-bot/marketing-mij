@@ -4,13 +4,13 @@ export function renderAdminHTML() {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MIJ Digital — Threads Marketing Engine</title>
+  <title>MIJ Digital — Threads Engine</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --surface: #1e293b;
-      --surface-2: #0b1220;
-      --border: #334155;
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #283548;
       --text: #f8fafc;
       --muted: #94a3b8;
       --primary: #3b82f6;
@@ -25,21 +25,36 @@ export function renderAdminHTML() {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.5;
+      line-height: 1.4;
+      font-size: 13.5px;
     }
-    .container { max-width: 1120px; margin: 0 auto; padding: 20px; }
+    .hidden { display: none !important; }
+    .login-box { max-width: 360px; margin: 90px auto; padding: 0 16px; }
+
+    /* Layout Shell Fullwidth */
+    .shell { display: flex; min-height: 100vh; width: 100%; }
+    .sidebar {
+      width: 210px; flex-shrink: 0; background: var(--surface); border-right: 1px solid var(--border);
+      padding: 14px 10px; display: flex; flex-direction: column; gap: 6px;
+      position: sticky; top: 0; height: 100vh; z-index: 40;
+    }
+    .sidebar.collapsed { display: none; }
+    .main-wrap { flex: 1; min-width: 0; width: 100%; padding: 12px 18px; }
+
     header {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 20px;
+      gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); margin-bottom: 12px;
     }
-    h1 { margin: 0; font-size: 1.25rem; font-weight: 700; }
-    .subtitle { font-size: 0.85rem; color: var(--muted); }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .head-left { display: flex; align-items: center; gap: 10px; }
+    h1 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+    .subtitle { font-size: 0.78rem; color: var(--muted); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; margin-bottom: 12px; }
     .card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
     }
     .badge {
-      display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 600;
+      display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 0.72rem; font-weight: 600;
     }
     .badge-main { background: #1d4ed8; color: #fff; }
     .badge-second { background: #7c3aed; color: #fff; }
@@ -47,159 +62,231 @@ export function renderAdminHTML() {
     .badge-APPROVED { background: #d97706; color: #fff; }
     .badge-PUBLISHED { background: #059669; color: #fff; }
     .badge-FAILED { background: #dc2626; color: #fff; }
-    .badge-REJECTED { background: #334155; color: #94a3b8; }
-    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
-    .tab-btn {
+
+    /* Navigation Tabs & Sidebar Buttons */
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .nav-btn {
       background: var(--surface); color: var(--muted); border: 1px solid var(--border);
-      padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.9rem;
+      padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.82rem;
+      text-align: left;
     }
-    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .nav-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .sidebar .nav-btn { width: 100%; border: none; background: transparent; padding: 8px 10px; }
+    .sidebar .nav-btn.active { background: var(--primary); color: #fff; }
+
     button {
-      background: var(--primary); color: #fff; border: none; padding: 8px 14px;
-      border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.85rem;
+      background: var(--primary); color: #fff; border: none; padding: 6px 12px;
+      border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.8rem;
+      white-space: nowrap;
     }
     button:hover { background: var(--primary-hover); }
     button.secondary { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
     button.success { background: var(--success); }
     button.warning { background: var(--warning); color: #111827; }
     button.danger { background: var(--danger); }
+    .burger-btn { padding: 5px 10px; font-size: 1rem; line-height: 1; }
+
     input, textarea, select {
       width: 100%; background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 9px 12px; font-size: 0.9rem; margin-top: 4px; margin-bottom: 12px;
+      border-radius: 6px; padding: 7px 10px; font-size: 0.84rem; margin-top: 3px; margin-bottom: 8px;
       font-family: inherit;
     }
-    label { font-size: 0.82rem; color: var(--muted); font-weight: 600; }
+    label { font-size: 0.76rem; color: var(--muted); font-weight: 600; display: block; }
+
+    .queue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; }
     .queue-item {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
-      padding: 16px; margin-bottom: 14px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+      display: flex; flex-direction: column; justify-content: space-between;
     }
-    .queue-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .queue-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
     .post-box {
-      background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
-      padding: 10px; margin-bottom: 8px; white-space: pre-wrap; font-size: 0.9rem;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px;
+      padding: 7px 9px; margin-bottom: 6px; white-space: pre-wrap; font-size: 0.82rem;
     }
-    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-    .hidden { display: none !important; }
-    img.preview { max-width: 240px; max-height: 180px; border-radius: 8px; border: 1px solid var(--border); margin: 8px 0; display: block; }
-    .login-box { max-width: 380px; margin: 80px auto; }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .toolbar {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      flex-wrap: wrap; margin-bottom: 10px;
+    }
+    img.preview { max-width: 100%; max-height: 140px; border-radius: 6px; border: 1px solid var(--border); margin: 6px 0; display: block; object-fit: cover; }
+
+    /* Popup Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78);
+      display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-card {
+      width: 100%; max-width: 540px; max-height: 90vh; overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px;
+    }
+    .modal-head {
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;
+      padding-bottom: 8px; border-bottom: 1px solid var(--border);
+    }
+
     .toast {
-      position: fixed; bottom: 20px; right: 20px; background: #1e293b; color: #fff;
-      border: 1px solid var(--primary); padding: 10px 16px; border-radius: 8px; z-index: 999;
-      font-size: 0.88rem;
+      position: fixed; bottom: 16px; right: 16px; background: var(--surface-2); color: #fff;
+      border: 1px solid var(--primary); padding: 8px 14px; border-radius: 6px; z-index: 200; font-size: 0.82rem;
+    }
+
+    @media (max-width: 768px) {
+      .sidebar {
+        position: fixed; left: 0; top: 0; bottom: 0; box-shadow: 4px 0 24px rgba(0,0,0,0.6);
+      }
+      .queue-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
-  <div id="login-view" class="container login-box hidden">
+  <div id="login-view" class="login-box hidden">
     <div class="card">
-      <h1 style="margin-bottom:6px">MIJ Digital Admin</h1>
-      <p class="subtitle" style="margin-bottom:16px">Threads Marketing Engine (2 Akun)</p>
-      <label>Password Admin</label>
-      <input type="password" id="login-password" placeholder="Masukkan password admin..." />
+      <h1 style="margin-bottom:4px">MIJ Digital Admin</h1>
+      <p class="subtitle" style="margin-bottom:12px">Threads Engine (2 Akun)</p>
+      <label>Password</label>
+      <input type="password" id="login-password" placeholder="Masukkan password..." />
       <button style="width:100%" onclick="doLogin()">Masuk</button>
     </div>
   </div>
 
-  <div id="app-view" class="container hidden">
-    <header>
-      <div>
-        <h1>MIJ Digital — Threads Marketing Engine</h1>
-        <div class="subtitle" id="myt-clock">Memuat status...</div>
+  <div id="app-view" class="shell hidden">
+    <aside id="sidebar" class="sidebar collapsed">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 6px 10px;border-bottom:1px solid var(--border);margin-bottom:6px">
+        <b style="font-size:0.9rem">MIJ Menu</b>
+        <button class="secondary burger-btn" onclick="toggleSidebar()">×</button>
       </div>
-      <div class="actions" style="margin-top:0">
-        <button class="secondary" onclick="triggerGenerate()">+ Generate Drafts</button>
-        <button class="warning" onclick="triggerTick()">Jalankan Worker Tick</button>
-        <button class="secondary" onclick="logout()">Keluar</button>
-      </div>
-    </header>
+      <button class="nav-btn active" data-tab="queue" onclick="switchTab('queue')">Antrian</button>
+      <button class="nav-btn" data-tab="projects" onclick="switchTab('projects')">Project</button>
+      <button class="nav-btn" data-tab="topics" onclick="switchTab('topics')">Topik</button>
+      <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Log</button>
+    </aside>
 
-    <div class="grid-2" id="stats-grid"></div>
-
-    <div class="tabs">
-      <button class="tab-btn active" onclick="switchTab('queue', this)">Antrian & Kurasi</button>
-      <button class="tab-btn" onclick="switchTab('projects', this)">Project & Foto (@mijdigital.my)</button>
-      <button class="tab-btn" onclick="switchTab('topics', this)">Bank Topik (@notabisnis_mij)</button>
-      <button class="tab-btn" onclick="switchTab('logs', this)">Log Audit</button>
-    </div>
-
-    <div id="tab-queue"></div>
-
-    <div id="tab-projects" class="hidden">
-      <div class="card" style="margin-bottom:16px">
-        <h3 style="margin-top:0">Tambah Project Baru (Untuk @mijdigital.my)</h3>
-        <div class="grid-2" style="margin-bottom:0">
+    <div class="main-wrap">
+      <header>
+        <div class="head-left">
+          <button id="burger-btn" class="secondary burger-btn hidden" onclick="toggleSidebar()">☰</button>
           <div>
-            <label>Nama Project</label>
-            <input id="p-name" placeholder="Contoh: Sistem Booking Klinik As-Salam" />
-          </div>
-          <div>
-            <label>Jenis Klien</label>
-            <input id="p-client" placeholder="Contoh: Klinik Kesihatan / UKM" />
+            <h1>MIJ Digital — Threads Engine</h1>
+            <div class="subtitle" id="myt-clock">Memuat...</div>
           </div>
         </div>
-        <label>Masalah Klien Sebelumnya</label>
-        <input id="p-problem" placeholder="Contoh: Booking manual via WhatsApp sering bertindih & rekod hilang" />
-        <label>Solusi yang Dibina</label>
-        <input id="p-solution" placeholder="Contoh: Sistem tempahan web automatik + notifikasi WhatsApp & dashboard rekod" />
-        <div class="grid-2" style="margin-bottom:0">
-          <div>
-            <label>Impak / Metrik (Opsional)</label>
-            <input id="p-metric" placeholder="Contoh: Jimat 15 jam/minggu kerja staf" />
-          </div>
-          <div>
-            <label>Live URL (Opsional)</label>
-            <input id="p-url" value="https://mijdigital.my" />
-          </div>
+        <div class="actions">
+          <button id="mode-toggle-btn" class="secondary" onclick="toggleNavMode()">Sidebar</button>
+          <button class="secondary" onclick="triggerGenerate()">Generate</button>
+          <button class="warning" onclick="triggerTick()">Jalankan</button>
+          <button class="secondary" onclick="logout()">Keluar</button>
         </div>
-        <label>Upload Foto / Screenshot Project (Opsional, masuk ke R2)</label>
-        <input type="file" id="p-file" accept="image/*" />
-        <label>Atau URL Foto HTTPS Langsung</label>
-        <input id="p-image" placeholder="https://..." />
-        <button onclick="createProject()">Simpan Project & Buat Draft Berwibawa</button>
-      </div>
-      <div id="projects-list"></div>
-    </div>
+      </header>
 
-    <div id="tab-topics" class="hidden">
-      <div class="card" style="margin-bottom:16px">
-        <h3 style="margin-top:0">Tambah Topik Promosi & Edukasi (@notabisnis_mij)</h3>
-        <div class="grid-2" style="margin-bottom:0">
-          <div>
-            <label>Pilar Produk</label>
-            <select id="t-pillar">
-              <option value="business_system">Business System (mijdigital.my/kira)</option>
-              <option value="corporate">Corporate Branding (mijdigital.my/semak)</option>
-              <option value="personal">Personal Branding (mijdigital.my/skor)</option>
-            </select>
-          </div>
-          <div>
-            <label>Kata Kunci CTA</label>
-            <input id="t-kw" value="KIRA" />
-          </div>
+      <div class="grid-2" id="stats-grid"></div>
+
+      <div id="top-tabs" class="tabs">
+        <button class="nav-btn active" data-tab="queue" onclick="switchTab('queue')">Antrian</button>
+        <button class="nav-btn" data-tab="projects" onclick="switchTab('projects')">Project</button>
+        <button class="nav-btn" data-tab="topics" onclick="switchTab('topics')">Topik</button>
+        <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Log</button>
+      </div>
+
+      <div id="tab-queue"></div>
+      <div id="tab-projects" class="hidden"></div>
+      <div id="tab-topics" class="hidden"></div>
+      <div id="tab-logs" class="hidden"></div>
+    </div>
+  </div>
+
+  <!-- Modal Tambah Project -->
+  <div id="modal-project" class="modal-backdrop hidden" onclick="if(event.target===this)closeModal('modal-project')">
+    <div class="modal-card">
+      <div class="modal-head">
+        <b>Tambah Project (@mijdigital.my)</b>
+        <button class="secondary" onclick="closeModal('modal-project')">Tutup</button>
+      </div>
+      <div class="grid-2" style="margin-bottom:0">
+        <div><label>Nama Project</label><input id="p-name" placeholder="Sistem Booking Klinik..." /></div>
+        <div><label>Jenis Klien</label><input id="p-client" placeholder="Klinik / UKM" /></div>
+      </div>
+      <label>Masalah Klien</label>
+      <input id="p-problem" placeholder="Booking manual via WhatsApp bertindih..." />
+      <label>Solusi Dibina</label>
+      <input id="p-solution" placeholder="Sistem web automatik + dashboard rekod" />
+      <div class="grid-2" style="margin-bottom:0">
+        <div><label>Impak / Metrik</label><input id="p-metric" placeholder="Jimat 15 jam/minggu" /></div>
+        <div><label>Live URL</label><input id="p-url" value="https://mijdigital.my" /></div>
+      </div>
+      <label>Upload Foto / Screenshot</label>
+      <input type="file" id="p-file" accept="image/*" />
+      <label>Atau URL Foto HTTPS</label>
+      <input id="p-image" placeholder="https://..." />
+      <div class="actions" style="justify-content:flex-end;margin-top:6px">
+        <button class="secondary" onclick="closeModal('modal-project')">Batal</button>
+        <button onclick="createProject()">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Tambah Topik -->
+  <div id="modal-topic" class="modal-backdrop hidden" onclick="if(event.target===this)closeModal('modal-topic')">
+    <div class="modal-card">
+      <div class="modal-head">
+        <b>Tambah Topik (@notabisnis_mij)</b>
+        <button class="secondary" onclick="closeModal('modal-topic')">Tutup</button>
+      </div>
+      <div class="grid-2" style="margin-bottom:0">
+        <div>
+          <label>Pilar</label>
+          <select id="t-pillar">
+            <option value="business_system">Business System (mijdigital.my/kira)</option>
+            <option value="corporate">Corporate (mijdigital.my/semak)</option>
+            <option value="personal">Personal (mijdigital.my/skor)</option>
+          </select>
         </div>
-        <label>Judul Topik</label>
-        <input id="t-title" placeholder="Contoh: Bahaya Simpan Data Pelanggan di HP Staf" />
-        <label>Sudut Pandang / Masalah</label>
-        <textarea id="t-angle" rows="2" placeholder="Jelaskan kerugian bisnis jika masih manual..."></textarea>
-        <button onclick="createTopic()">Simpan Topik</button>
+        <div><label>Keyword CTA</label><input id="t-kw" value="KIRA" /></div>
       </div>
-      <div id="topics-list"></div>
+      <label>Judul Topik</label>
+      <input id="t-title" placeholder="Bahaya Simpan Data Pelanggan di HP Staf" />
+      <label>Sudut Pandang</label>
+      <textarea id="t-angle" rows="3" placeholder="Kerugian bisnis jika masih manual..."></textarea>
+      <div class="actions" style="justify-content:flex-end;margin-top:6px">
+        <button class="secondary" onclick="closeModal('modal-topic')">Batal</button>
+        <button onclick="createTopic()">Simpan</button>
+      </div>
     </div>
-
-    <div id="tab-logs" class="hidden"></div>
   </div>
 
   <div id="toast" class="toast hidden"></div>
 
   <script>
     const TOKEN_KEY = 'mij_admin_token';
+    const MODE_KEY = 'mij_nav_mode';
+    let currentTab = 'queue';
+
     function getToken() { return localStorage.getItem(TOKEN_KEY) || ''; }
     function toast(msg) {
       const el = document.getElementById('toast');
       el.textContent = msg;
       el.classList.remove('hidden');
-      setTimeout(() => el.classList.add('hidden'), 3200);
+      setTimeout(() => el.classList.add('hidden'), 3000);
     }
+
+    function applyNavMode(mode) {
+      const isSidebar = mode === 'sidebar';
+      document.getElementById('top-tabs').classList.toggle('hidden', isSidebar);
+      document.getElementById('burger-btn').classList.toggle('hidden', !isSidebar);
+      document.getElementById('sidebar').classList.toggle('collapsed', !isSidebar || window.innerWidth <= 768);
+      document.getElementById('mode-toggle-btn').textContent = isSidebar ? 'Tab' : 'Sidebar';
+      localStorage.setItem(MODE_KEY, mode);
+    }
+
+    function toggleNavMode() {
+      const cur = localStorage.getItem(MODE_KEY) || 'tab';
+      applyNavMode(cur === 'tab' ? 'sidebar' : 'tab');
+    }
+
+    function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('collapsed');
+    }
+
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
 
     async function api(path, opts = {}) {
       const headers = Object.assign({}, opts.headers || {});
@@ -230,9 +317,7 @@ export function renderAdminHTML() {
         if (!res.ok) return toast(data.error || 'Password salah');
         localStorage.setItem(TOKEN_KEY, data.token);
         initApp();
-      } catch (e) {
-        toast(e.message);
-      }
+      } catch (e) { toast(e.message); }
     }
 
     function logout() {
@@ -240,12 +325,17 @@ export function renderAdminHTML() {
       location.reload();
     }
 
-    function switchTab(name, btn) {
+    function switchTab(name) {
+      currentTab = name;
       ['queue', 'projects', 'topics', 'logs'].forEach(t => {
         document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
       });
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      if (btn) btn.classList.add('active');
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-tab') === name);
+      });
+      if (window.innerWidth <= 768) {
+        document.getElementById('sidebar').classList.add('collapsed');
+      }
     }
 
     async function initApp() {
@@ -253,16 +343,16 @@ export function renderAdminHTML() {
         const status = await api('/api/status');
         document.getElementById('login-view').classList.add('hidden');
         document.getElementById('app-view').classList.remove('hidden');
-        document.getElementById('myt-clock').textContent = 'Waktu Server: ' + status.mytNow + ' | Whitelist: 2 Akun Threads Saja';
+        applyNavMode(localStorage.getItem(MODE_KEY) || 'tab');
+        document.getElementById('myt-clock').textContent = status.mytNow + ' • 2 Akun Threads';
 
         document.getElementById('stats-grid').innerHTML = status.accounts.map(a => \`
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center">
               <span class="badge badge-\${a.role}">\${a.handle}</span>
-              <span class="subtitle">Kuota Hari Ini: <b>\${a.publishedToday}/\${a.maxPerDay}</b></span>
+              <span class="subtitle">Hari ini: <b>\${a.publishedToday}/\${a.maxPerDay}</b> • Draft: <b>\${a.draftCount}</b> • Approved: <b>\${a.approvedCount}</b></span>
             </div>
-            <div style="margin-top:8px;font-size:0.88rem;color:var(--muted)">\${a.description}</div>
-            <div style="margin-top:6px;font-size:0.8rem">Draft: <b>\${a.draftCount}</b> | Approved: <b>\${a.approvedCount}</b></div>
+            <div class="subtitle" style="margin-top:4px">\${a.description}</div>
           </div>
         \`).join('');
 
@@ -276,63 +366,61 @@ export function renderAdminHTML() {
       const data = await api('/api/queue');
       const el = document.getElementById('tab-queue');
       if (!data.items.length) {
-        el.innerHTML = '<div class="card">Belum ada antrian. Klik <b>+ Generate Drafts</b> atau tambah Project.</div>';
+        el.innerHTML = '<div class="card">Belum ada antrian.</div>';
         return;
       }
-      el.innerHTML = data.items.map(item => {
+      el.innerHTML = '<div class="queue-grid">' + data.items.map(item => {
         const posts = JSON.parse(item.posts_json || '[]');
         const canEdit = item.status === 'DRAFT' || item.status === 'APPROVED';
         return \`
           <div class="queue-item">
-            <div class="queue-head">
-              <div>
-                <span class="badge badge-\${item.account_role}">\${item.account_role === 'main' ? '@mijdigital.my' : '@notabisnis_mij'}</span>
-                <span class="badge badge-\${item.status}">\${item.status}</span>
-                <span class="subtitle" style="margin-left:6px">#\${item.id} • \${item.source_type}</span>
+            <div>
+              <div class="queue-head">
+                <div>
+                  <span class="badge badge-\${item.account_role}">\${item.account_role === 'main' ? '@mijdigital.my' : '@notabisnis_mij'}</span>
+                  <span class="badge badge-\${item.status}">\${item.status}</span>
+                  <span class="subtitle">#\${item.id}</span>
+                </div>
+                <span class="subtitle">\${item.scheduled_for ? item.scheduled_for.slice(0,16).replace('T',' ') : (item.published_at ? item.published_at.slice(0,16).replace('T',' ') : '')}</span>
               </div>
-              <span class="subtitle">\${item.scheduled_for ? 'Jadwal: ' + item.scheduled_for : (item.published_at ? 'Tayang: ' + item.published_at : item.created_at)}</span>
+              \${item.media_url ? '<img class="preview" src="' + item.media_url + '" />' : ''}
+              \${posts.map((p, idx) => canEdit
+                ? \`<textarea id="post-\${item.id}-\${idx}" rows="2">\${p}</textarea>\`
+                : \`<div class="post-box">\${p}</div>\`
+              ).join('')}
+              \${item.error_message ? '<div style="color:#fca5a5;font-size:0.78rem">' + item.error_message + '</div>' : ''}
             </div>
-            \${item.media_url ? '<img class="preview" src="' + item.media_url + '" />' : ''}
-            \${posts.map((p, idx) => canEdit
-              ? \`<textarea id="post-\${item.id}-\${idx}" rows="3">\${p}</textarea>\`
-              : \`<div class="post-box">\${p}</div>\`
-            ).join('')}
-            \${item.error_message ? '<div style="color:#fca5a5;font-size:0.82rem">Error: ' + item.error_message + '</div>' : ''}
             <div class="actions">
-              \${canEdit ? \`<button class="secondary" onclick="saveQueueEdit(\${item.id}, \${posts.length})">Simpan Edit</button>\` : ''}
-              \${item.status === 'DRAFT' ? \`<button class="success" onclick="approveItem(\${item.id})">Approve (Auto Jitter)</button>\` : ''}
-              \${item.status === 'APPROVED' ? \`<button class="warning" onclick="publishNow(\${item.id})">Publish Sekarang</button>\` : ''}
+              \${canEdit ? \`<button class="secondary" onclick="saveQueueEdit(\${item.id}, \${posts.length})">Simpan</button>\` : ''}
+              \${item.status === 'DRAFT' ? \`<button class="success" onclick="approveItem(\${item.id})">Approve</button>\` : ''}
+              \${item.status === 'APPROVED' ? \`<button class="warning" onclick="publishNow(\${item.id})">Publish</button>\` : ''}
               \${item.status !== 'PUBLISHED' ? \`<button class="danger" onclick="deleteQueue(\${item.id})">Hapus</button>\` : ''}
             </div>
           </div>
         \`;
-      }).join('');
+      }).join('') + '</div>';
     }
 
     async function saveQueueEdit(id, count) {
       const posts = [];
-      for (let i = 0; i < count; i++) {
-        posts.push(document.getElementById('post-' + id + '-' + i).value);
-      }
+      for (let i = 0; i < count; i++) posts.push(document.getElementById('post-' + id + '-' + i).value);
       await api('/api/queue/' + id, { method: 'PATCH', body: JSON.stringify({ posts }) });
-      toast('Edit disimpan');
+      toast('Tersimpan');
       loadQueue();
     }
 
     async function approveItem(id) {
       await api('/api/queue/' + id + '/approve', { method: 'POST' });
-      toast('Approved dengan jadwal random jitter');
+      toast('Approved');
       initApp();
     }
 
     async function publishNow(id) {
       try {
         const res = await api('/api/queue/' + id + '/publish', { method: 'POST' });
-        toast('Berhasil tayang! Buffer ID: ' + res.bufferPostId);
+        toast('Published: ' + res.bufferPostId);
         initApp();
-      } catch (e) {
-        toast(e.message);
-      }
+      } catch (e) { toast(e.message); }
     }
 
     async function deleteQueue(id) {
@@ -346,111 +434,129 @@ export function renderAdminHTML() {
       const items = data.items || [];
       const pushedCount = items.filter(p => p.is_pushed).length;
       const unpushedCount = items.length - pushedCount;
-      const summary = \`
-        <div class="card" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-          <b>List Project (@mijdigital.my) — Tersimpan Permanen (Anti-Dobel)</b>
-          <span class="subtitle">Total: <b>\${items.length}</b> • Belum di-Push: <b>\${unpushedCount}</b> • Sudah di-Push: <b>\${pushedCount}</b></span>
+      const toolbar = \`
+        <div class="card toolbar">
+          <div>
+            <b>List Project (@mijdigital.my)</b>
+            <span class="subtitle" style="margin-left:8px">Total: <b>\${items.length}</b> • Belum: <b>\${unpushedCount}</b> • Sudah: <b>\${pushedCount}</b></span>
+          </div>
+          <button onclick="openModal('modal-project')">Tambah</button>
         </div>
       \`;
-      document.getElementById('projects-list').innerHTML = summary + (items.length === 0
-        ? '<div class="card">Belum ada project. Tambahkan project pertama di form atas.</div>'
-        : items.map(p => {
-          let statusBadge = '<span class="badge badge-APPROVED">Belum di-Push</span>';
-          let actionHtml = \`<button onclick="draftFromProject(\${p.id})">Jadwalkan ke Antrian (@mijdigital.my)</button>\`;
+      document.getElementById('tab-projects').innerHTML = toolbar + (items.length === 0
+        ? '<div class="card">Belum ada project. Klik <b>Tambah</b> di kanan atas.</div>'
+        : '<div class="queue-grid">' + items.map(p => {
+          let statusBadge = '<span class="badge badge-APPROVED">Belum</span>';
+          let actionHtml = \`<button onclick="draftFromProject(\${p.id})">Jadwalkan</button>\`;
           if (p.is_pushed) {
-            statusBadge = '<span class="badge badge-PUBLISHED">Sudah di-Push' + (p.pushed_at ? ' • ' + p.pushed_at.slice(0, 10) : '') + '</span>';
-            actionHtml = '<span class="subtitle">Terkunci (Sudah tayang, tidak dijadwalkan lagi)</span>';
+            statusBadge = '<span class="badge badge-PUBLISHED">Sudah' + (p.pushed_at ? ' • ' + p.pushed_at.slice(0, 10) : '') + '</span>';
+            actionHtml = '<span class="subtitle">Terkunci (Anti-Dobel)</span>';
           } else if (p.queue_status === 'DRAFT' || p.queue_status === 'APPROVED') {
-            statusBadge = '<span class="badge badge-DRAFT">Di Antrian (' + p.queue_status + ')</span>';
-            actionHtml = '<span class="subtitle">Sedang menunggu di tab Antrian & Kurasi</span>';
+            statusBadge = '<span class="badge badge-DRAFT">Antrian (' + p.queue_status + ')</span>';
+            actionHtml = '<span class="subtitle">Menunggu di Antrian</span>';
           }
           return \`
-          <div class="card" style="margin-bottom:10px">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-              <div><b>#\${p.id} \${p.name}</b> <span class="subtitle">(\${p.client_type})</span></div>
-              \${statusBadge}
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <b>#\${p.id} \${p.name}</b>
+                \${statusBadge}
+              </div>
+              <div class="subtitle" style="margin:4px 0">\${p.client_type} • \${p.problem_solved}</div>
+              \${p.image_url ? '<img class="preview" src="' + p.image_url + '" />' : ''}
+              <div style="margin-top:8px">\${actionHtml}</div>
             </div>
-            <div class="subtitle" style="margin:6px 0">Masalah: \${p.problem_solved} | Solusi: \${p.solution_summary}</div>
-            \${p.image_url ? '<img class="preview" src="' + p.image_url + '" />' : ''}
-            <div style="margin-top:8px">\${actionHtml}</div>
-          </div>
-        \`;
-        }).join(''));
+          \`;
+        }).join('') + '</div>');
     }
 
     async function createProject() {
-      let imageUrl = document.getElementById('p-image').value.trim();
-      const fileInput = document.getElementById('p-file');
-      if (fileInput.files.length > 0) {
-        const fd = new FormData();
-        fd.append('file', fileInput.files[0]);
-        const up = await api('/api/upload', { method: 'POST', body: fd });
-        imageUrl = up.url;
-      }
-      const created = await api('/api/projects', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: document.getElementById('p-name').value,
-          client_type: document.getElementById('p-client').value,
-          problem_solved: document.getElementById('p-problem').value,
-          solution_summary: document.getElementById('p-solution').value,
-          result_metric: document.getElementById('p-metric').value,
-          live_url: document.getElementById('p-url').value,
-          image_url: imageUrl,
-        }),
-      });
-      await api('/api/projects/' + created.id + '/draft', { method: 'POST' });
-      toast('Project disimpan & draft dibuat!');
-      initApp();
+      try {
+        let imageUrl = document.getElementById('p-image').value.trim();
+        const fileInput = document.getElementById('p-file');
+        if (fileInput.files.length > 0) {
+          const fd = new FormData();
+          fd.append('file', fileInput.files[0]);
+          const up = await api('/api/upload', { method: 'POST', body: fd });
+          imageUrl = up.url;
+        }
+        const created = await api('/api/projects', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: document.getElementById('p-name').value,
+            client_type: document.getElementById('p-client').value,
+            problem_solved: document.getElementById('p-problem').value,
+            solution_summary: document.getElementById('p-solution').value,
+            result_metric: document.getElementById('p-metric').value,
+            live_url: document.getElementById('p-url').value,
+            image_url: imageUrl,
+          }),
+        });
+        await api('/api/projects/' + created.id + '/draft', { method: 'POST' });
+        closeModal('modal-project');
+        toast('Project & Draft dibuat');
+        initApp();
+      } catch (e) { toast(e.message); }
     }
 
     async function draftFromProject(id) {
-      await api('/api/projects/' + id + '/draft', { method: 'POST' });
-      toast('Draft studi kasus @mijdigital.my dibuat!');
-      initApp();
+      try {
+        await api('/api/projects/' + id + '/draft', { method: 'POST' });
+        toast('Dijadwalkan ke Antrian');
+        initApp();
+      } catch (e) { toast(e.message); }
     }
 
     async function loadTopics() {
       const data = await api('/api/topics');
-      document.getElementById('topics-list').innerHTML = data.items.map(t => \`
-        <div class="card" style="margin-bottom:10px">
-          <div style="display:flex;justify-content:space-between;align-items:center">
+      const items = data.items || [];
+      const toolbar = \`
+        <div class="card toolbar">
+          <div><b>Bank Topik (@notabisnis_mij)</b> <span class="subtitle" style="margin-left:8px">Total: <b>\${items.length}</b></span></div>
+          <button onclick="openModal('modal-topic')">Tambah</button>
+        </div>
+      \`;
+      document.getElementById('tab-topics').innerHTML = toolbar + '<div class="queue-grid">' + items.map(t => \`
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
             <b>\${t.title}</b>
-            <span class="subtitle">\${t.pillar} • CTA: \${t.cta_path} (\${t.cta_keyword})</span>
+            <span class="subtitle">\${t.cta_keyword}</span>
           </div>
           <div class="subtitle" style="margin:6px 0">\${t.angle}</div>
-          <button onclick="draftFromTopic(\${t.id})">Buat Draft (@notabisnis_mij)</button>
+          <button onclick="draftFromTopic(\${t.id})">Draft</button>
         </div>
-      \`).join('');
+      \`).join('') + '</div>';
     }
 
     async function createTopic() {
-      const pillar = document.getElementById('t-pillar').value;
-      const ctaMap = { business_system: 'mijdigital.my/kira', corporate: 'mijdigital.my/semak', personal: 'mijdigital.my/skor' };
-      await api('/api/topics', {
-        method: 'POST',
-        body: JSON.stringify({
-          pillar,
-          title: document.getElementById('t-title').value,
-          angle: document.getElementById('t-angle').value,
-          cta_path: ctaMap[pillar],
-          cta_keyword: document.getElementById('t-kw').value,
-        }),
-      });
-      toast('Topik ditambahkan');
-      loadTopics();
+      try {
+        const pillar = document.getElementById('t-pillar').value;
+        const ctaMap = { business_system: 'mijdigital.my/kira', corporate: 'mijdigital.my/semak', personal: 'mijdigital.my/skor' };
+        await api('/api/topics', {
+          method: 'POST',
+          body: JSON.stringify({
+            pillar,
+            title: document.getElementById('t-title').value,
+            angle: document.getElementById('t-angle').value,
+            cta_path: ctaMap[pillar],
+            cta_keyword: document.getElementById('t-kw').value,
+          }),
+        });
+        closeModal('modal-topic');
+        toast('Topik ditambahkan');
+        loadTopics();
+      } catch (e) { toast(e.message); }
     }
 
     async function draftFromTopic(id) {
       await api('/api/topics/' + id + '/draft', { method: 'POST' });
-      toast('Draft @notabisnis_mij dibuat!');
+      toast('Draft dibuat');
       initApp();
     }
 
     async function loadLogs() {
       const data = await api('/api/logs');
       document.getElementById('tab-logs').innerHTML = data.items.map(l => \`
-        <div class="card" style="margin-bottom:8px;padding:10px 14px">
+        <div class="card" style="margin-bottom:6px;padding:7px 10px">
           <span class="subtitle">\${l.created_at}</span> • <b>[\${l.level}]</b> \${l.action} \${l.account_role ? '(' + l.account_role + ')' : ''} — \${l.detail}
         </div>
       \`).join('');
@@ -458,13 +564,13 @@ export function renderAdminHTML() {
 
     async function triggerGenerate() {
       const res = await api('/api/cron/generate', { method: 'POST' });
-      toast('Generated ' + res.created + ' draft baru');
+      toast('Generated ' + res.created + ' item');
       initApp();
     }
 
     async function triggerTick() {
       const res = await api('/api/cron/tick', { method: 'POST' });
-      toast('Worker tick: ' + res.published + ' published, ' + res.skipped + ' menunggu');
+      toast(res.published + ' published, ' + res.skipped + ' menunggu');
       initApp();
     }
 

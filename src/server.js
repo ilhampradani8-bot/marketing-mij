@@ -434,8 +434,25 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/logs' && req.method === 'GET') {
-      const items = db.prepare('SELECT * FROM audit_logs ORDER BY id DESC LIMIT 60').all();
+      const rows = db.prepare('SELECT * FROM audit_logs ORDER BY id DESC LIMIT 60').all();
+      const items = rows.map((r) => {
+        const m = String(r.detail || '').match(/Queue #(\d+)/);
+        let queueId = m ? Number(m[1]) : null;
+        if (!queueId && r.detail && r.detail.includes('Buffer ID ')) {
+          const bid = r.detail.split('Buffer ID ').pop().trim();
+          const q = db.prepare('SELECT id FROM queue WHERE buffer_post_id = ? LIMIT 1').get(bid);
+          if (q) queueId = q.id;
+        }
+        return { ...r, queue_id: queueId };
+      });
       return sendJson(res, { items });
+    }
+
+    const qDetailMatch = pathname.match(/^\/api\/queue\/(\d+)$/);
+    if (qDetailMatch && req.method === 'GET') {
+      const item = db.prepare('SELECT * FROM queue WHERE id = ?').get(Number(qDetailMatch[1]));
+      if (!item) return sendJson(res, { error: 'Item tidak ditemukan' }, 404);
+      return sendJson(res, { item });
     }
 
     return sendJson(res, { error: 'Not Found' }, 404);

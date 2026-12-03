@@ -58,6 +58,11 @@ export function renderAdminHTML() {
     .badge-main { background: #1d4ed8; color: #fff; }
     .badge-second { background: #7c3aed; color: #fff; }
     .badge-PUBLISHED { background: #059669; color: #fff; }
+    .badge-ERROR { background: #dc2626; color: #fff; }
+    .badge-INFO { background: #334155; color: #e2e8f0; }
+    .log-clickable { cursor: pointer; border-left: 3px solid var(--primary); }
+    .log-clickable:hover { background: var(--surface-2); }
+    .log-error { border-left: 3px solid var(--danger); }
 
     .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
     .nav-btn {
@@ -220,6 +225,21 @@ export function renderAdminHTML() {
       <div class="actions" style="justify-content:flex-end;margin-top:6px">
         <button class="secondary" onclick="closeModal('modal-topic')">Batal</button>
         <button onclick="createTopic()">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Preview Postingan dari Log -->
+  <div id="modal-post-view" class="modal-backdrop hidden" onclick="if(event.target===this)closeModal('modal-post-view')">
+    <div class="modal-card">
+      <div class="modal-head">
+        <b id="pv-title">Detail Postingan</b>
+        <button class="secondary" onclick="closeModal('modal-post-view')">Tutup</button>
+      </div>
+      <div id="pv-meta" class="subtitle" style="margin-bottom:8px"></div>
+      <div id="pv-body"></div>
+      <div class="actions" style="justify-content:flex-end;margin-top:8px">
+        <button class="secondary" onclick="closeModal('modal-post-view')">Tutup</button>
       </div>
     </div>
   </div>
@@ -403,13 +423,44 @@ export function renderAdminHTML() {
       } catch (e) { toast(e.message); }
     }
 
+    async function openPostView(queueId) {
+      try {
+        const data = await api('/api/queue/' + queueId);
+        const item = data.item;
+        const posts = JSON.parse(item.posts_json || '[]');
+        document.getElementById('pv-title').textContent =
+          (item.account_role === 'main' ? '@mijdigital.my' : '@notabisnis_mij') + ' • #' + item.id;
+        document.getElementById('pv-meta').textContent =
+          'Status: ' + item.status +
+          (item.topic_tag ? ' • Topic: ' + item.topic_tag : '') +
+          (item.buffer_post_id ? ' • Buffer ID: ' + item.buffer_post_id : '') +
+          (item.published_at ? ' • Tayang: ' + item.published_at.slice(0, 16).replace('T', ' ') : '');
+        document.getElementById('pv-body').innerHTML =
+          (item.media_url ? '<img class="preview" src="' + item.media_url + '" />' : '') +
+          posts.map((p, i) => '<div class="card" style="margin-bottom:8px;background:var(--surface-2)"><div class="subtitle" style="margin-bottom:4px">Post ' + (i + 1) + ' (' + p.length + ' chars)</div><div style="white-space:pre-wrap">' + p.replace(/</g, '&lt;') + '</div></div>').join('') +
+          (item.error_message ? '<div style="color:#fca5a5;font-size:0.8rem">Error: ' + item.error_message + '</div>' : '');
+        openModal('modal-post-view');
+      } catch (e) { toast(e.message); }
+    }
+
     async function loadLogs() {
       const data = await api('/api/logs');
-      document.getElementById('tab-logs').innerHTML = data.items.map(l => \`
-        <div class="card" style="margin-bottom:6px;padding:7px 10px">
-          <span class="subtitle">\${l.created_at}</span> • <b>[\${l.level}]</b> \${l.action} \${l.account_role ? '(' + l.account_role + ')' : ''} — \${l.detail}
+      const items = data.items || [];
+      const errCount = items.filter(l => l.level === 'ERROR').length;
+      const header = '<div class="card toolbar"><div><b>Log Sistem & Postingan</b> <span class="subtitle" style="margin-left:8px">Error: <b>' + errCount + '</b> (Klik log postingan untuk lihat isi)</span></div></div>';
+      document.getElementById('tab-logs').innerHTML = header + items.map(l => {
+        const isErr = l.level === 'ERROR';
+        const clickable = l.queue_id ? 'log-clickable' : '';
+        const errCls = isErr ? 'log-error' : '';
+        const clickAttr = l.queue_id ? 'onclick="openPostView(' + l.queue_id + ')"' : '';
+        return \`
+        <div class="card \${clickable} \${errCls}" style="margin-bottom:6px;padding:7px 10px" \${clickAttr}>
+          <span class="badge badge-\${isErr ? 'ERROR' : 'INFO'}">\${l.level}</span>
+          <span class="subtitle" style="margin-left:6px">\${l.created_at}</span> • <b>\${l.action}</b> \${l.account_role ? '(' + l.account_role + ')' : ''} — \${l.detail}
+          \${l.queue_id ? '<span class="subtitle" style="float:right">Lihat ↗</span>' : ''}
         </div>
-      \`).join('');
+      \`;
+      }).join('');
     }
 
     initApp();

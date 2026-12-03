@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS projects (
   live_url TEXT DEFAULT 'https://mijdigital.my',
   image_url TEXT DEFAULT '',
   status TEXT NOT NULL DEFAULT 'active',
+  is_pushed INTEGER NOT NULL DEFAULT 0,
+  pushed_at TEXT DEFAULT NULL,
   used_count INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

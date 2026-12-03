@@ -30,7 +30,7 @@ Seluruh eksekusi teknis dan pembuatan konten wajib mematuhi enam aturan dasar be
 | **Kapasitas SDM** | Dikelola 1 orang operator dengan batas kerja manual **10–15 menit/hari**. | Mencegah *burnout* dan menjaga konsistensi harian. |
 | **Aset Konten** | **Akun Utama (`@mijdigital.my`):** Teks + foto/screenshot project nyata (diambil dari data Admin Panel saat ada project).<br>**Akun Second (`@notabisnis_mij`):** 100% tulisan (*text-only*) + *micro-tools* `mijdigital.my`. | Menjaga bukti visual (*proof-of-work*) di akun utama tanpa membebani mesin trafik harian. |
 | **Keamanan Akun** | **Dilarang posting per 1 jam.** Wajib lewat API resmi (Buffer), maksimal **2–3x/hari** di jam acak (*jitter*). | Menghindari deteksi pola robot (*robotic cadence*) dan *banned* berantai. |
-| **Kontrol Kualitas** | Sistem semi-otomatis (*Human-in-the-Loop*): AI menyusun draf, operator klik **Approve** sebelum tayang. | Memastikan diksi Bahasa Melayu/Inggris bisnis tetap natural dan relevan. |
+| **Kontrol Kualitas** | **Akun Second (`@notabisnis_mij`):** **100% Otomatis** (auto-generate, auto-jadwal *jitter*, & auto-publish harian).<br>**Akun Utama (`@mijdigital.my`):** **Semi-Otomatis** khusus dari List Project (project *Belum di-Push* dijadwalkan sebagai `DRAFT` untuk direview; project *Sudah di-Push* ditandai selesai). | Menjaga efisiensi penuh di mesin trafik harian sekaligus menjaga wibawa akun utama. |
 
 ---
 

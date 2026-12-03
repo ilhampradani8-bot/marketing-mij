@@ -43,17 +43,37 @@ async function addAuditLog(db, level, action, accountRole = '', detail = '') {
     .run();
 }
 
+function computeAutoSlotISO(dateStr, slotIndex, now = new Date()) {
+  // Sebar slot di MYT (UTC+8): slot 0 (~09:15-11:15), slot 1 (~14:00-16:15), slot 2 (~18:45-20:45)
+  const windows = [
+    [9 * 60 + 15, 11 * 60 + 15],
+    [14 * 60, 16 * 60 + 15],
+    [18 * 60 + 45, 20 * 60 + 45],
+  ];
+  const [minM, maxM] = windows[slotIndex % windows.length];
+  const randM = minM + Math.floor(Math.random() * (maxM - minM + 1));
+  const hh = String(Math.floor(randM / 60)).padStart(2, '0');
+  const mm = String(randM % 60).padStart(2, '0');
+  const targetTs = Date.parse(`${dateStr}T${hh}:${mm}:00+08:00`);
+  if (targetTs > now.getTime()) {
+    return new Date(targetTs).toISOString();
+  }
+  return computeJitterTimestamp(now);
+}
+
 async function runDailyGenerate(env) {
   const db = env.DB;
   const geminiKey = env.GEMINI_API_KEY || '';
-  const myt = getMYTParts(new Date());
+  const now = new Date();
+  const myt = getMYTParts(now);
   let created = 0;
 
-  // 1. Akun Second (@notabisnis_mij): generate 2 draft dari topik yang paling jarang dipakai
+  // 1. Akun Second (@notabisnis_mij): FULL OTOMATIS -> langsung APPROVED + random jitter
   const topicsRes = await db
     .prepare('SELECT * FROM topics WHERE is_active = 1 ORDER BY used_count ASC, id ASC LIMIT 2')
     .all();
 
+  let slotIdx = 0;
   for (const topic of topicsRes.results || []) {
     const posts = await generateSecondTopicDraft(topic, geminiKey);
     const check = validatePostContent({
@@ -63,9 +83,10 @@ async function runDailyGenerate(env) {
       mediaUrl: '',
     });
     if (check.ok) {
+      const scheduledFor = computeAutoSlotISO(myt.dateStr, slotIdx++, now);
       await db
-        .prepare('INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, status) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind('second', CHANNELS.second.channelId, 'topic', topic.id, JSON.stringify(posts), 'DRAFT')
+        .prepare('INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind('second', CHANNELS.second.channelId, 'topic', topic.id, JSON.stringify(posts), 'APPROVED', scheduledFor)
         .run();
       await db
         .prepare("UPDATE topics SET used_count = used_count + 1, last_used_at = datetime('now') WHERE id = ?")
@@ -75,10 +96,19 @@ async function runDailyGenerate(env) {
     }
   }
 
-  // 2. Akun Utama (@mijdigital.my): hanya Senin/Rabu/Jumat jika ada project aktif
+  // 2. Akun Utama (@mijdigital.my): SEMI-OTOMATIS -> hanya dari project yang BELUM di-push (is_pushed = 0)
   if (CHANNELS.main.allowedDaysMYT.includes(myt.dayOfWeek)) {
     const proj = await db
-      .prepare("SELECT * FROM projects WHERE status = 'active' ORDER BY used_count ASC, id DESC LIMIT 1")
+      .prepare(`
+        SELECT p.* FROM projects p
+        WHERE p.status = 'active' AND p.is_pushed = 0
+          AND NOT EXISTS (
+            SELECT 1 FROM queue q
+            WHERE q.account_role = 'main' AND q.source_type = 'project' AND q.source_id = p.id
+              AND q.status IN ('DRAFT', 'APPROVED')
+          )
+        ORDER BY p.id ASC LIMIT 1
+      `)
       .first();
     if (proj) {
       const posts = await generateMainProjectDraft(proj, geminiKey);
@@ -99,7 +129,7 @@ async function runDailyGenerate(env) {
     }
   }
 
-  await addAuditLog(db, 'INFO', 'AUTO_GENERATE', '', `Generated ${created} draft(s) pada ${myt.isoMYT}`);
+  await addAuditLog(db, 'INFO', 'AUTO_GENERATE', '', `Generated ${created} item(s) pada ${myt.isoMYT}`);
   return created;
 }
 
@@ -135,6 +165,13 @@ async function publishQueueItem(env, item, bypassSchedule = false) {
     .prepare("UPDATE queue SET status = 'PUBLISHED', published_at = ?, buffer_post_id = ?, error_message = '', updated_at = datetime('now') WHERE id = ?")
     .bind(nowISO, publishedPost.id || '', item.id)
     .run();
+
+  if (item.account_role === 'main' && item.source_type === 'project' && item.source_id) {
+    await db
+      .prepare('UPDATE projects SET is_pushed = 1, pushed_at = ? WHERE id = ?')
+      .bind(nowISO, item.source_id)
+      .run();
+  }
 
   await addAuditLog(db, 'INFO', 'PUBLISHED', item.account_role, `Queue #${item.id} -> Buffer ID ${publishedPost.id}`);
   return { ok: true, bufferPostId: publishedPost.id };
@@ -256,8 +293,8 @@ export default {
             approvedCount: appr?.c || 0,
             description:
               role === 'main'
-                ? 'Otoritas & Berwibawa (Sen/Rab/Jum) • Teks + Foto Project'
-                : 'Promosi Aktif & Edukasi (Harian) • 100% Text-Only',
+                ? 'Semi-Otomatis (Sen/Rab/Jum) • List Project + Foto'
+                : '100% Otomatis (Harian) • Promosi Aktif & Edukasi',
           });
         }
         return json({ mytNow: myt.isoMYT, accounts });

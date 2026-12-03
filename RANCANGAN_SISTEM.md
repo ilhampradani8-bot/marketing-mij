@@ -55,9 +55,9 @@ Sistem hanya mengelola **2 channel Threads** di organisasi Buffer `69ec806c98da3
 
 Aturan berikut harus di-enforce secara programatik di dalam worker/publisher, bukan sekadar catatan manual:
 
-1. **Human-in-the-Loop Gate:**
-   - Status awal setiap draf AI wajib `DRAFT`.
-   - Worker **hanya boleh** memproses item berstatus `APPROVED`. Tidak ada *auto-publish* langsung dari AI tanpa persetujuan operator.
+1. **Mode Eksekusi per Akun:**
+   - **`@notabisnis_mij` (100% Otomatis):** Generator pagi langsung memasukkan antrian sebagai `APPROVED` dengan jadwal *random jitter* di dalam jendela aktif, lalu worker otomatis mem-publish ke Buffer.
+   - **`@mijdigital.my` (Semi-Otomatis Berbasis List Project):** Hanya mengambil project berstatus **Belum di-Push** (`is_pushed = 0`) menjadi `DRAFT` untuk review/Approve operator. Setelah tayang (`PUBLISHED`), project otomatis ditandai **Sudah di-Push** (`is_pushed = 1`) agar tidak dijadwalkan ulang secara otomatis.
 2. **Strict Channel Whitelist:**
    - Hanya menerima `6b114d1d8541f09ecb2e2953` (`@mijdigital.my`) dan `6b11518a8541f09ecb2e6038` (`@notabisnis_mij`). Request ke channel ID lain wajib ditolak (*reject*).
 3. **Kuota Harian & Mingguan Keras (Hard Cap):**

@@ -343,16 +343,23 @@ export function renderAdminHTML() {
 
     async function loadProjects() {
       const data = await api('/api/projects');
-      document.getElementById('projects-list').innerHTML = data.items.map(p => \`
+      document.getElementById('projects-list').innerHTML = data.items.map(p => {
+        const pushedBadge = p.is_pushed
+          ? '<span class="badge badge-PUBLISHED">Sudah di-Push' + (p.pushed_at ? ' (' + p.pushed_at.slice(0, 10) + ')' : '') + '</span>'
+          : '<span class="badge badge-APPROVED">Belum di-Push</span>';
+        const btnLabel = p.is_pushed ? 'Jadwalkan Ulang (@mijdigital.my)' : 'Jadwalkan ke Antrian (@mijdigital.my)';
+        return \`
         <div class="card" style="margin-bottom:10px">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-            <b>\${p.name}</b> <span class="subtitle">\${p.client_type}</span>
+            <div><b>\${p.name}</b> <span class="subtitle">(\${p.client_type})</span></div>
+            \${pushedBadge}
           </div>
           <div class="subtitle" style="margin:6px 0">Masalah: \${p.problem_solved} | Solusi: \${p.solution_summary}</div>
           \${p.image_url ? '<img class="preview" src="' + p.image_url + '" />' : ''}
-          <button onclick="draftFromProject(\${p.id})">Buat Draft Studi Kasus (@mijdigital.my)</button>
+          <button class="\${p.is_pushed ? 'secondary' : ''}" onclick="draftFromProject(\${p.id})">\${btnLabel}</button>
         </div>
-      \`).join('');
+      \`;
+      }).join('');
     }
 
     async function createProject() {

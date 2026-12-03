@@ -31,10 +31,9 @@ export function renderAdminHTML() {
     .hidden { display: none !important; }
     .login-box { max-width: 360px; margin: 90px auto; padding: 0 16px; }
 
-    /* Layout Shell Fullwidth */
     .shell { display: flex; min-height: 100vh; width: 100%; }
     .sidebar {
-      width: 210px; flex-shrink: 0; background: var(--surface); border-right: 1px solid var(--border);
+      width: 200px; flex-shrink: 0; background: var(--surface); border-right: 1px solid var(--border);
       padding: 14px 10px; display: flex; flex-direction: column; gap: 6px;
       position: sticky; top: 0; height: 100vh; z-index: 40;
     }
@@ -58,12 +57,8 @@ export function renderAdminHTML() {
     }
     .badge-main { background: #1d4ed8; color: #fff; }
     .badge-second { background: #7c3aed; color: #fff; }
-    .badge-DRAFT { background: #475569; color: #fff; }
-    .badge-APPROVED { background: #d97706; color: #fff; }
     .badge-PUBLISHED { background: #059669; color: #fff; }
-    .badge-FAILED { background: #dc2626; color: #fff; }
 
-    /* Navigation Tabs & Sidebar Buttons */
     .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
     .nav-btn {
       background: var(--surface); color: var(--muted); border: 1px solid var(--border);
@@ -81,9 +76,7 @@ export function renderAdminHTML() {
     }
     button:hover { background: var(--primary-hover); }
     button.secondary { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
-    button.success { background: var(--success); }
     button.warning { background: var(--warning); color: #111827; }
-    button.danger { background: var(--danger); }
     .burger-btn { padding: 5px 10px; font-size: 1rem; line-height: 1; }
 
     input, textarea, select {
@@ -93,16 +86,7 @@ export function renderAdminHTML() {
     }
     label { font-size: 0.76rem; color: var(--muted); font-weight: 600; display: block; }
 
-    .queue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; }
-    .queue-item {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
-      display: flex; flex-direction: column; justify-content: space-between;
-    }
-    .queue-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-    .post-box {
-      background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px;
-      padding: 7px 9px; margin-bottom: 6px; white-space: pre-wrap; font-size: 0.82rem;
-    }
+    .queue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; }
     .actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .toolbar {
       display: flex; justify-content: space-between; align-items: center; gap: 8px;
@@ -110,7 +94,6 @@ export function renderAdminHTML() {
     }
     img.preview { max-width: 100%; max-height: 140px; border-radius: 6px; border: 1px solid var(--border); margin: 6px 0; display: block; object-fit: cover; }
 
-    /* Popup Modal */
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78);
       display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 100;
@@ -154,9 +137,7 @@ export function renderAdminHTML() {
         <b style="font-size:0.9rem">MIJ Menu</b>
         <button class="secondary burger-btn" onclick="toggleSidebar()">×</button>
       </div>
-      <button class="nav-btn active" data-tab="queue" onclick="switchTab('queue')">Antrian</button>
-      <button class="nav-btn" data-tab="projects" onclick="switchTab('projects')">Project</button>
-      <button class="nav-btn" data-tab="topics" onclick="switchTab('topics')">Topik</button>
+      <button class="nav-btn active" data-tab="projects" onclick="switchTab('projects')">Project</button>
       <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Log</button>
     </aside>
 
@@ -171,6 +152,8 @@ export function renderAdminHTML() {
         </div>
         <div class="actions">
           <button id="mode-toggle-btn" class="secondary" onclick="toggleNavMode()">Sidebar</button>
+          <button onclick="openModal('modal-project')">Tambah</button>
+          <button class="secondary" onclick="openModal('modal-topic')">Topik</button>
           <button class="secondary" onclick="triggerGenerate()">Generate</button>
           <button class="warning" onclick="triggerTick()">Jalankan</button>
           <button class="secondary" onclick="logout()">Keluar</button>
@@ -180,20 +163,16 @@ export function renderAdminHTML() {
       <div class="grid-2" id="stats-grid"></div>
 
       <div id="top-tabs" class="tabs">
-        <button class="nav-btn active" data-tab="queue" onclick="switchTab('queue')">Antrian</button>
-        <button class="nav-btn" data-tab="projects" onclick="switchTab('projects')">Project</button>
-        <button class="nav-btn" data-tab="topics" onclick="switchTab('topics')">Topik</button>
+        <button class="nav-btn active" data-tab="projects" onclick="switchTab('projects')">Project</button>
         <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Log</button>
       </div>
 
-      <div id="tab-queue"></div>
-      <div id="tab-projects" class="hidden"></div>
-      <div id="tab-topics" class="hidden"></div>
+      <div id="tab-projects"></div>
       <div id="tab-logs" class="hidden"></div>
     </div>
   </div>
 
-  <!-- Modal Tambah Project -->
+  <!-- Modal Tambah Project (@mijdigital.my) -->
   <div id="modal-project" class="modal-backdrop hidden" onclick="if(event.target===this)closeModal('modal-project')">
     <div class="modal-card">
       <div class="modal-head">
@@ -223,7 +202,7 @@ export function renderAdminHTML() {
     </div>
   </div>
 
-  <!-- Modal Tambah Topik -->
+  <!-- Modal Tambah Topik (@notabisnis_mij) -->
   <div id="modal-topic" class="modal-backdrop hidden" onclick="if(event.target===this)closeModal('modal-topic')">
     <div class="modal-card">
       <div class="modal-head">
@@ -257,7 +236,6 @@ export function renderAdminHTML() {
   <script>
     const TOKEN_KEY = 'mij_admin_token';
     const MODE_KEY = 'mij_nav_mode';
-    let currentTab = 'queue';
 
     function getToken() { return localStorage.getItem(TOKEN_KEY) || ''; }
     function toast(msg) {
@@ -326,8 +304,7 @@ export function renderAdminHTML() {
     }
 
     function switchTab(name) {
-      currentTab = name;
-      ['queue', 'projects', 'topics', 'logs'].forEach(t => {
+      ['projects', 'logs'].forEach(t => {
         document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
       });
       document.querySelectorAll('.nav-btn').forEach(b => {
@@ -350,123 +327,42 @@ export function renderAdminHTML() {
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center">
               <span class="badge badge-\${a.role}">\${a.handle}</span>
-              <span class="subtitle">Hari ini: <b>\${a.publishedToday}/\${a.maxPerDay}</b> • Draft: <b>\${a.draftCount}</b> • Approved: <b>\${a.approvedCount}</b></span>
+              <span class="subtitle">Hari ini: <b>\${a.publishedToday}/\${a.maxPerDay}</b> • Terjadwal: <b>\${a.approvedCount}</b></span>
             </div>
             <div class="subtitle" style="margin-top:4px">\${a.description}</div>
           </div>
         \`).join('');
 
-        await Promise.all([loadQueue(), loadProjects(), loadTopics(), loadLogs()]);
+        await Promise.all([loadPushedProjects(), loadLogs()]);
       } catch (e) {
         if (e.message !== 'Unauthorized') toast(e.message);
       }
     }
 
-    async function loadQueue() {
-      const data = await api('/api/queue');
-      const el = document.getElementById('tab-queue');
-      if (!data.items.length) {
-        el.innerHTML = '<div class="card">Belum ada antrian.</div>';
-        return;
-      }
-      el.innerHTML = '<div class="queue-grid">' + data.items.map(item => {
-        const posts = JSON.parse(item.posts_json || '[]');
-        const canEdit = item.status === 'DRAFT' || item.status === 'APPROVED';
-        return \`
-          <div class="queue-item">
-            <div>
-              <div class="queue-head">
-                <div>
-                  <span class="badge badge-\${item.account_role}">\${item.account_role === 'main' ? '@mijdigital.my' : '@notabisnis_mij'}</span>
-                  <span class="badge badge-\${item.status}">\${item.status}</span>
-                  <span class="subtitle">#\${item.id}</span>
-                </div>
-                <span class="subtitle">\${item.scheduled_for ? item.scheduled_for.slice(0,16).replace('T',' ') : (item.published_at ? item.published_at.slice(0,16).replace('T',' ') : '')}</span>
-              </div>
-              \${item.media_url ? '<img class="preview" src="' + item.media_url + '" />' : ''}
-              \${posts.map((p, idx) => canEdit
-                ? \`<textarea id="post-\${item.id}-\${idx}" rows="2">\${p}</textarea>\`
-                : \`<div class="post-box">\${p}</div>\`
-              ).join('')}
-              \${item.error_message ? '<div style="color:#fca5a5;font-size:0.78rem">' + item.error_message + '</div>' : ''}
-            </div>
-            <div class="actions">
-              \${canEdit ? \`<button class="secondary" onclick="saveQueueEdit(\${item.id}, \${posts.length})">Simpan</button>\` : ''}
-              \${item.status === 'DRAFT' ? \`<button class="success" onclick="approveItem(\${item.id})">Approve</button>\` : ''}
-              \${item.status === 'APPROVED' ? \`<button class="warning" onclick="publishNow(\${item.id})">Publish</button>\` : ''}
-              \${item.status !== 'PUBLISHED' ? \`<button class="danger" onclick="deleteQueue(\${item.id})">Hapus</button>\` : ''}
-            </div>
-          </div>
-        \`;
-      }).join('') + '</div>';
-    }
-
-    async function saveQueueEdit(id, count) {
-      const posts = [];
-      for (let i = 0; i < count; i++) posts.push(document.getElementById('post-' + id + '-' + i).value);
-      await api('/api/queue/' + id, { method: 'PATCH', body: JSON.stringify({ posts }) });
-      toast('Tersimpan');
-      loadQueue();
-    }
-
-    async function approveItem(id) {
-      await api('/api/queue/' + id + '/approve', { method: 'POST' });
-      toast('Approved');
-      initApp();
-    }
-
-    async function publishNow(id) {
-      try {
-        const res = await api('/api/queue/' + id + '/publish', { method: 'POST' });
-        toast('Published: ' + res.bufferPostId);
-        initApp();
-      } catch (e) { toast(e.message); }
-    }
-
-    async function deleteQueue(id) {
-      await api('/api/queue/' + id, { method: 'DELETE' });
-      toast('Dihapus');
-      initApp();
-    }
-
-    async function loadProjects() {
-      const data = await api('/api/projects');
+    async function loadPushedProjects() {
+      const data = await api('/api/projects?pushed=1');
       const items = data.items || [];
-      const pushedCount = items.filter(p => p.is_pushed).length;
-      const unpushedCount = items.length - pushedCount;
       const toolbar = \`
         <div class="card toolbar">
           <div>
-            <b>List Project (@mijdigital.my)</b>
-            <span class="subtitle" style="margin-left:8px">Total: <b>\${items.length}</b> • Belum: <b>\${unpushedCount}</b> • Sudah: <b>\${pushedCount}</b></span>
+            <b>Project Sudah di-Push (@mijdigital.my)</b>
+            <span class="subtitle" style="margin-left:8px">Total Tayang: <b>\${items.length}</b> (Terkunci Anti-Dobel)</span>
           </div>
           <button onclick="openModal('modal-project')">Tambah</button>
         </div>
       \`;
       document.getElementById('tab-projects').innerHTML = toolbar + (items.length === 0
-        ? '<div class="card">Belum ada project. Klik <b>Tambah</b> di kanan atas.</div>'
-        : '<div class="queue-grid">' + items.map(p => {
-          let statusBadge = '<span class="badge badge-APPROVED">Belum</span>';
-          let actionHtml = \`<button onclick="draftFromProject(\${p.id})">Jadwalkan</button>\`;
-          if (p.is_pushed) {
-            statusBadge = '<span class="badge badge-PUBLISHED">Sudah' + (p.pushed_at ? ' • ' + p.pushed_at.slice(0, 10) : '') + '</span>';
-            actionHtml = '<span class="subtitle">Terkunci (Anti-Dobel)</span>';
-          } else if (p.queue_status === 'DRAFT' || p.queue_status === 'APPROVED') {
-            statusBadge = '<span class="badge badge-DRAFT">Antrian (' + p.queue_status + ')</span>';
-            actionHtml = '<span class="subtitle">Menunggu di Antrian</span>';
-          }
-          return \`
+        ? '<div class="card">Belum ada project yang selesai di-push ke Threads.</div>'
+        : '<div class="queue-grid">' + items.map(p => \`
             <div class="card">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
                 <b>#\${p.id} \${p.name}</b>
-                \${statusBadge}
+                <span class="badge badge-PUBLISHED">Sudah\${p.pushed_at ? ' • ' + p.pushed_at.slice(0, 10) : ''}</span>
               </div>
               <div class="subtitle" style="margin:4px 0">\${p.client_type} • \${p.problem_solved}</div>
               \${p.image_url ? '<img class="preview" src="' + p.image_url + '" />' : ''}
-              <div style="margin-top:8px">\${actionHtml}</div>
             </div>
-          \`;
-        }).join('') + '</div>');
+          \`).join('') + '</div>');
     }
 
     async function createProject() {
@@ -493,38 +389,9 @@ export function renderAdminHTML() {
         });
         await api('/api/projects/' + created.id + '/draft', { method: 'POST' });
         closeModal('modal-project');
-        toast('Project & Draft dibuat');
+        toast('Dijadwalkan ke @mijdigital.my');
         initApp();
       } catch (e) { toast(e.message); }
-    }
-
-    async function draftFromProject(id) {
-      try {
-        await api('/api/projects/' + id + '/draft', { method: 'POST' });
-        toast('Dijadwalkan ke Antrian');
-        initApp();
-      } catch (e) { toast(e.message); }
-    }
-
-    async function loadTopics() {
-      const data = await api('/api/topics');
-      const items = data.items || [];
-      const toolbar = \`
-        <div class="card toolbar">
-          <div><b>Bank Topik (@notabisnis_mij)</b> <span class="subtitle" style="margin-left:8px">Total: <b>\${items.length}</b></span></div>
-          <button onclick="openModal('modal-topic')">Tambah</button>
-        </div>
-      \`;
-      document.getElementById('tab-topics').innerHTML = toolbar + '<div class="queue-grid">' + items.map(t => \`
-        <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-            <b>\${t.title}</b>
-            <span class="subtitle">\${t.cta_keyword}</span>
-          </div>
-          <div class="subtitle" style="margin:6px 0">\${t.angle}</div>
-          <button onclick="draftFromTopic(\${t.id})">Draft</button>
-        </div>
-      \`).join('') + '</div>';
     }
 
     async function createTopic() {
@@ -543,14 +410,7 @@ export function renderAdminHTML() {
         });
         closeModal('modal-topic');
         toast('Topik ditambahkan');
-        loadTopics();
       } catch (e) { toast(e.message); }
-    }
-
-    async function draftFromTopic(id) {
-      await api('/api/topics/' + id + '/draft', { method: 'POST' });
-      toast('Draft dibuat');
-      initApp();
     }
 
     async function loadLogs() {

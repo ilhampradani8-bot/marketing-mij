@@ -383,11 +383,11 @@ export default {
 
       // Projects endpoints (@mijdigital.my)
       if (pathname === '/api/projects' && request.method === 'GET') {
-        const res = await db.prepare(`
-          SELECT p.*,
-            (SELECT q.status FROM queue q WHERE q.account_role = 'main' AND q.source_type = 'project' AND q.source_id = p.id ORDER BY q.id DESC LIMIT 1) AS queue_status
-          FROM projects p ORDER BY p.is_pushed ASC, p.id DESC LIMIT 100
-        `).all();
+        const onlyPushed = url.searchParams.get('pushed') === '1';
+        const whereClause = onlyPushed ? 'WHERE is_pushed = 1' : '';
+        const res = await db
+          .prepare(`SELECT * FROM projects ${whereClause} ORDER BY pushed_at DESC, id DESC LIMIT 100`)
+          .all();
         return json({ items: res.results || [] });
       }
       if (pathname === '/api/projects' && request.method === 'POST') {
@@ -439,12 +439,13 @@ export default {
           mediaUrl: proj.image_url || '',
         });
         if (!check.ok) return json({ error: check.errors.join('; ') }, 400);
+        const scheduledFor = computeJitterTimestamp(new Date());
         const ins = await db
-          .prepare('INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, media_url, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
-          .bind('main', CHANNELS.main.channelId, 'project', proj.id, JSON.stringify(posts), proj.image_url || '', 'DRAFT')
+          .prepare('INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+          .bind('main', CHANNELS.main.channelId, 'project', proj.id, JSON.stringify(posts), proj.image_url || '', 'APPROVED', scheduledFor)
           .run();
         await db.prepare('UPDATE projects SET used_count = used_count + 1 WHERE id = ?').bind(proj.id).run();
-        return json({ ok: true, queueId: ins.meta.last_row_id });
+        return json({ ok: true, queueId: ins.meta.last_row_id, scheduledFor });
       }
 
       // Topics endpoints (@notabisnis_mij)

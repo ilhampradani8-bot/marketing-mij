@@ -207,23 +207,12 @@ export function renderAdminHTML() {
         <b>Tambah Topik (@notabisnis_mij)</b>
         <button class="secondary" onclick="closeModal('modal-topic')">Tutup</button>
       </div>
-      <div class="grid-2" style="margin-bottom:0">
-        <div>
-          <label>Pilar</label>
-          <select id="t-pillar">
-            <option value="business_system">Business System (Custom)</option>
-            <option value="corporate">Corporate Branding (RM4,999)</option>
-            <option value="personal">Personal Branding (RM999)</option>
-          </select>
-        </div>
-        <div>
-          <label>Mode CTA</label>
-          <select id="t-kw">
-            <option value="DISKUSI">DISKUSI (Soalan Pendek)</option>
-            <option value="RUJUKAN">RUJUKAN (mijdigital.my)</option>
-          </select>
-        </div>
-      </div>
+      <label>Pilar</label>
+      <select id="t-pillar">
+        <option value="business_system">Business System (Custom)</option>
+        <option value="corporate">Corporate Branding (RM4,999)</option>
+        <option value="personal">Personal Branding (RM999)</option>
+      </select>
       <label>Judul Topik</label>
       <input id="t-title" placeholder="Bahaya Simpan Data Pelanggan di HP Staf" />
       <label>Sudut Pandang</label>
@@ -407,8 +396,6 @@ export function renderAdminHTML() {
             pillar,
             title: document.getElementById('t-title').value,
             angle: document.getElementById('t-angle').value,
-            cta_path: 'mijdigital.my',
-            cta_keyword: document.getElementById('t-kw').value,
           }),
         });
         closeModal('modal-topic');

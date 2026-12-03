@@ -76,7 +76,7 @@ async function runDailyGenerate(env) {
   let slotIdx = 0;
   for (const topic of topicsRes.results || []) {
     const modCta = topic.used_count % 2 === 0 ? 'DISKUSI' : 'RUJUKAN';
-    const posts = await generateSecondTopicDraft(topic, geminiKey, modCta);
+    const { posts, topicTag } = await generateSecondTopicDraft(topic, geminiKey, modCta);
     const check = validatePostContent({
       accountRole: 'second',
       channelId: CHANNELS.second.channelId,
@@ -86,8 +86,8 @@ async function runDailyGenerate(env) {
     if (check.ok) {
       const scheduledFor = computeAutoSlotISO(myt.dateStr, slotIdx++, now);
       await db
-        .prepare('INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .bind('second', CHANNELS.second.channelId, 'topic', topic.id, JSON.stringify(posts), 'APPROVED', scheduledFor)
+        .prepare('INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind('second', CHANNELS.second.channelId, 'topic', topic.id, JSON.stringify(posts), topicTag || '', 'APPROVED', scheduledFor)
         .run();
       await db
         .prepare("UPDATE topics SET used_count = used_count + 1, last_used_at = datetime('now') WHERE id = ?")
@@ -112,7 +112,7 @@ async function runDailyGenerate(env) {
       `)
       .first();
     if (proj) {
-      const posts = await generateMainProjectDraft(proj, geminiKey);
+      const { posts, topicTag } = await generateMainProjectDraft(proj, geminiKey);
       const check = validatePostContent({
         accountRole: 'main',
         channelId: CHANNELS.main.channelId,
@@ -121,8 +121,8 @@ async function runDailyGenerate(env) {
       });
       if (check.ok) {
         await db
-          .prepare('INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, media_url, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
-          .bind('main', CHANNELS.main.channelId, 'project', proj.id, JSON.stringify(posts), proj.image_url || '', 'DRAFT')
+          .prepare('INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+          .bind('main', CHANNELS.main.channelId, 'project', proj.id, JSON.stringify(posts), topicTag || '', proj.image_url || '', 'DRAFT')
           .run();
         await db.prepare('UPDATE projects SET used_count = used_count + 1 WHERE id = ?').bind(proj.id).run();
         created++;
@@ -159,6 +159,7 @@ async function publishQueueItem(env, item, bypassSchedule = false) {
     channelId: item.channel_id,
     posts,
     mediaUrl: item.media_url,
+    topicTag: item.topic_tag || '',
   });
 
   const nowISO = now.toISOString();
@@ -432,7 +433,7 @@ export default {
         if (activeQ) {
           return json({ error: `Project "${proj.name}" sudah ada di antrian (#${activeQ.id} - ${activeQ.status}).` }, 409);
         }
-        const posts = await generateMainProjectDraft(proj, env.GEMINI_API_KEY || '');
+        const { posts, topicTag } = await generateMainProjectDraft(proj, env.GEMINI_API_KEY || '');
         const check = validatePostContent({
           accountRole: 'main',
           channelId: CHANNELS.main.channelId,
@@ -442,8 +443,8 @@ export default {
         if (!check.ok) return json({ error: check.errors.join('; ') }, 400);
         const scheduledFor = computeJitterTimestamp(new Date());
         const ins = await db
-          .prepare('INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-          .bind('main', CHANNELS.main.channelId, 'project', proj.id, JSON.stringify(posts), proj.image_url || '', 'APPROVED', scheduledFor)
+          .prepare('INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .bind('main', CHANNELS.main.channelId, 'project', proj.id, JSON.stringify(posts), topicTag || '', proj.image_url || '', 'APPROVED', scheduledFor)
           .run();
         await db.prepare('UPDATE projects SET used_count = used_count + 1 WHERE id = ?').bind(proj.id).run();
         return json({ ok: true, queueId: ins.meta.last_row_id, scheduledFor });
@@ -469,10 +470,10 @@ export default {
         const topic = await db.prepare('SELECT * FROM topics WHERE id = ?').bind(Number(topicDraftMatch[1])).first();
         if (!topic) return json({ error: 'Topik tidak ditemukan' }, 404);
         const modCta = topic.used_count % 2 === 0 ? 'DISKUSI' : 'RUJUKAN';
-        const posts = await generateSecondTopicDraft(topic, env.GEMINI_API_KEY || '', modCta);
+        const { posts, topicTag } = await generateSecondTopicDraft(topic, env.GEMINI_API_KEY || '', modCta);
         const ins = await db
-          .prepare('INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, status) VALUES (?, ?, ?, ?, ?, ?)')
-          .bind('second', CHANNELS.second.channelId, 'topic', topic.id, JSON.stringify(posts), 'DRAFT')
+          .prepare('INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .bind('second', CHANNELS.second.channelId, 'topic', topic.id, JSON.stringify(posts), topicTag || '', 'DRAFT')
           .run();
         await db
           .prepare("UPDATE topics SET used_count = used_count + 1, last_used_at = datetime('now') WHERE id = ?")

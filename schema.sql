@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS queue (
   source_type TEXT NOT NULL CHECK(source_type IN ('project', 'topic', 'manual')),
   source_id INTEGER DEFAULT NULL,
   posts_json TEXT NOT NULL,
+  topic_tag TEXT DEFAULT '',
   media_url TEXT DEFAULT '',
   status TEXT NOT NULL DEFAULT 'DRAFT' CHECK(status IN ('DRAFT', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'FAILED', 'REJECTED')),
   scheduled_for TEXT DEFAULT NULL,

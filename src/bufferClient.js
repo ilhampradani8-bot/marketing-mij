@@ -6,7 +6,7 @@ const BUFFER_API_URL = 'https://api.buffer.com';
  * Mengirim postingan ke Buffer GraphQL API (CreatePostInput).
  * Mendukung single post, utas (thread), dan lampiran gambar (URL HTTPS publik).
  */
-export async function publishToBuffer({ token, channelId, posts, mediaUrl = '' }) {
+export async function publishToBuffer({ token, channelId, posts, mediaUrl = '', topicTag = '' }) {
   if (!token) {
     throw new Error('BUFFER_API_TOKEN belum dikonfigurasi di Worker secrets.');
   }
@@ -39,12 +39,15 @@ export async function publishToBuffer({ token, channelId, posts, mediaUrl = '' }
     source: 'mij-marketing-worker',
   };
 
+  const threadsMeta = {};
   if (cleanPosts.length > 1) {
-    input.metadata = {
-      threads: {
-        thread: cleanPosts.map((t) => ({ text: t })),
-      },
-    };
+    threadsMeta.thread = cleanPosts.map((t) => ({ text: t }));
+  }
+  if (topicTag && String(topicTag).trim() !== '') {
+    threadsMeta.topic = String(topicTag).replace(/^#/, '').trim().slice(0, 50);
+  }
+  if (Object.keys(threadsMeta).length > 0) {
+    input.metadata = { threads: threadsMeta };
   }
 
   const mutation = `

@@ -20,7 +20,7 @@ export const CHANNELS = {
     name: 'Nota Bisnes MY (Second - Promo & Edukasi)',
     channelId: '6b11518a8541f09ecb2e6038',
     allowedDaysMYT: [0, 1, 2, 3, 4, 5, 6], // Setiap hari
-    maxPerDay: 3,
+    maxPerDay: 2,
     allowMedia: false,
     requireMediaRecommended: false,
   },

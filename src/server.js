@@ -64,8 +64,7 @@ function addAuditLog(level, action, accountRole = '', detail = '') {
 function computeAutoSlotISO(dateStr, slotIndex, now = new Date()) {
   const windows = [
     [8 * 60 + 35, 11 * 60 + 45],
-    [13 * 60 + 30, 16 * 60 + 45],
-    [18 * 60 + 30, 21 * 60 + 15],
+    [16 * 60 + 30, 20 * 60 + 45],
   ];
   const [minM, maxM] = windows[slotIndex % windows.length];
   const randM = minM + Math.floor(Math.random() * (maxM - minM + 1));
@@ -101,12 +100,12 @@ async function runDailyGenerate() {
   const recentTitles = [...new Set([...recentPlans, ...recentQueuePosts])];
 
   const fallbackTopics = db
-    .prepare('SELECT * FROM topics WHERE is_active = 1 ORDER BY used_count ASC, id ASC LIMIT 3')
+    .prepare('SELECT * FROM topics WHERE is_active = 1 ORDER BY used_count ASC, id ASC LIMIT 2')
     .all();
 
   const seoContext = await getRealtimeSEOContext('business_system').catch(() => ({ keywords: [], trendsMY: [] }));
   const dailyPlans = await planDailyThemes(
-    { recentTitles, seoContext, count: 3, fallbackTopics },
+    { recentTitles, seoContext, count: 2, fallbackTopics },
     GEMINI_API_KEY
   );
 

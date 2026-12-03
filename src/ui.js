@@ -154,8 +154,6 @@ export function renderAdminHTML() {
           <button id="mode-toggle-btn" class="secondary" onclick="toggleNavMode()">Sidebar</button>
           <button onclick="openModal('modal-project')">Tambah</button>
           <button class="secondary" onclick="openModal('modal-topic')">Topik</button>
-          <button class="secondary" onclick="triggerGenerate()">Generate</button>
-          <button class="warning" onclick="triggerTick()">Jalankan</button>
           <button class="secondary" onclick="logout()">Keluar</button>
         </div>
       </header>
@@ -321,7 +319,7 @@ export function renderAdminHTML() {
         document.getElementById('login-view').classList.add('hidden');
         document.getElementById('app-view').classList.remove('hidden');
         applyNavMode(localStorage.getItem(MODE_KEY) || 'tab');
-        document.getElementById('myt-clock').textContent = status.mytNow + ' • 2 Akun Threads';
+        document.getElementById('myt-clock').textContent = status.mytNow + ' • Mesin UTM 24/7 Otomatis';
 
         document.getElementById('stats-grid').innerHTML = status.accounts.map(a => \`
           <div class="card">
@@ -420,18 +418,6 @@ export function renderAdminHTML() {
           <span class="subtitle">\${l.created_at}</span> • <b>[\${l.level}]</b> \${l.action} \${l.account_role ? '(' + l.account_role + ')' : ''} — \${l.detail}
         </div>
       \`).join('');
-    }
-
-    async function triggerGenerate() {
-      const res = await api('/api/cron/generate', { method: 'POST' });
-      toast('Generated ' + res.created + ' item');
-      initApp();
-    }
-
-    async function triggerTick() {
-      const res = await api('/api/cron/tick', { method: 'POST' });
-      toast(res.published + ' published, ' + res.skipped + ' menunggu');
-      initApp();
     }
 
     initApp();

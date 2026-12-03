@@ -49,7 +49,7 @@ export function validatePostContent({ accountRole, channelId, posts, mediaUrl })
  * - Minimum gap 180 menit pada akun yang sama
  * - Minimum cross-account gap 45 menit
  */
-export async function checkPublishEligibility(db, item, now = new Date()) {
+export function checkPublishEligibility(db, item, now = new Date()) {
   if (item.status !== 'APPROVED') {
     return { eligible: false, reason: `Status bukan APPROVED (${item.status})` };
   }
@@ -78,12 +78,9 @@ export async function checkPublishEligibility(db, item, now = new Date()) {
   // Hitung batas awal hari ini dalam UTC berdasarkan MYT
   const todayStartUTC = new Date(Date.parse(`${myt.dateStr}T00:00:00+08:00`)).toISOString();
 
-  const todaySame = await db
+  const publishedRows = db
     .prepare(`SELECT published_at FROM queue WHERE account_role = ? AND status = 'PUBLISHED' AND published_at >= ? ORDER BY published_at DESC`)
-    .bind(item.account_role, todayStartUTC)
-    .all();
-
-  const publishedRows = todaySame.results || [];
+    .all(item.account_role, todayStartUTC);
   if (publishedRows.length >= cfg.maxPerDay) {
     return { eligible: false, reason: `Kuota harian ${cfg.handle} sudah penuh (${publishedRows.length}/${cfg.maxPerDay})` };
   }
@@ -101,10 +98,9 @@ export async function checkPublishEligibility(db, item, now = new Date()) {
 
   // Cek cross-account gap
   const otherRole = item.account_role === 'main' ? 'second' : 'main';
-  const lastOther = await db
+  const lastOther = db
     .prepare(`SELECT published_at FROM queue WHERE account_role = ? AND status = 'PUBLISHED' ORDER BY published_at DESC LIMIT 1`)
-    .bind(otherRole)
-    .first();
+    .get(otherRole);
 
   if (lastOther?.published_at) {
     const diffCross = (now.getTime() - Date.parse(lastOther.published_at)) / 60000;

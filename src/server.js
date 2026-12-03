@@ -1,0 +1,413 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { Readable } from 'node:stream';
+
+import { db, initDB, MEDIA_DIR } from './db.js';
+import { CHANNELS, getMYTParts } from './config.js';
+import { validatePostContent, checkPublishEligibility, computeJitterTimestamp } from './guardrails.js';
+import { publishToBuffer } from './bufferClient.js';
+import { generateMainProjectDraft, generateSecondTopicDraft } from './generator.js';
+import { renderAdminHTML } from './ui.js';
+import { getRealtimeSEOContext } from './seoRealtime.js';
+
+function loadEnvFile(envPath = '/root/marketing-mij/.env') {
+  if (!fs.existsSync(envPath)) return;
+  const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq === -1) continue;
+    const key = trimmed.slice(0, eq).trim();
+    const val = trimmed.slice(eq + 1).trim();
+    if (!(key in process.env)) process.env[key] = val;
+  }
+}
+
+loadEnvFile();
+initDB();
+
+const PORT = Number(process.env.PORT || 3060);
+const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || 'https://marketing-mij.chainasiaconnect.co.id').replace(/\/$/, '');
+const BUFFER_API_TOKEN = process.env.BUFFER_API_TOKEN || '';
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+
+function sendJson(res, data, status = 200) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(data));
+}
+
+function signToken(secret) {
+  return crypto.createHmac('sha256', secret).update('mij-admin-session-v1').digest('hex');
+}
+
+function isAuthorized(req) {
+  if (!ADMIN_PASSWORD) return true;
+  const auth = req.headers.authorization || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!token) return false;
+  return token === signToken(ADMIN_PASSWORD);
+}
+
+function addAuditLog(level, action, accountRole = '', detail = '') {
+  db.prepare('INSERT INTO audit_logs (level, action, account_role, detail) VALUES (?, ?, ?, ?)').run(
+    level,
+    action,
+    accountRole,
+    String(detail).slice(0, 500)
+  );
+}
+
+function computeAutoSlotISO(dateStr, slotIndex, now = new Date()) {
+  const windows = [
+    [9 * 60 + 15, 11 * 60 + 15],
+    [14 * 60, 16 * 60 + 15],
+    [18 * 60 + 45, 20 * 60 + 45],
+  ];
+  const [minM, maxM] = windows[slotIndex % windows.length];
+  const randM = minM + Math.floor(Math.random() * (maxM - minM + 1));
+  const hh = String(Math.floor(randM / 60)).padStart(2, '0');
+  const mm = String(randM % 60).padStart(2, '0');
+  const targetTs = Date.parse(`${dateStr}T${hh}:${mm}:00+08:00`);
+  if (targetTs > now.getTime()) return new Date(targetTs).toISOString();
+  return computeJitterTimestamp(now);
+}
+
+async function runDailyGenerate() {
+  const now = new Date();
+  const myt = getMYTParts(now);
+  let created = 0;
+
+  // 1. Akun Second (@notabisnis_mij): 100% Otomatis -> langsung APPROVED + random jitter
+  const topics = db
+    .prepare('SELECT * FROM topics WHERE is_active = 1 ORDER BY used_count ASC, id ASC LIMIT 2')
+    .all();
+
+  let slotIdx = 0;
+  for (const topic of topics) {
+    const modCta = topic.used_count % 2 === 0 ? 'DISKUSI' : 'RUJUKAN';
+    const { posts, topicTag } = await generateSecondTopicDraft(topic, GEMINI_API_KEY, modCta);
+    const check = validatePostContent({
+      accountRole: 'second',
+      channelId: CHANNELS.second.channelId,
+      posts,
+      mediaUrl: '',
+    });
+    if (check.ok) {
+      const scheduledFor = computeAutoSlotISO(myt.dateStr, slotIdx++, now);
+      db.prepare(
+        'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      ).run('second', CHANNELS.second.channelId, 'topic', topic.id, JSON.stringify(posts), topicTag || '', 'APPROVED', scheduledFor);
+      db.prepare("UPDATE topics SET used_count = used_count + 1, last_used_at = datetime('now') WHERE id = ?").run(topic.id);
+      created++;
+    }
+  }
+
+  // 2. Akun Utama (@mijdigital.my): dari project yang BELUM di-push (Senin/Rabu/Jumat)
+  if (CHANNELS.main.allowedDaysMYT.includes(myt.dayOfWeek)) {
+    const proj = db
+      .prepare(`
+        SELECT p.* FROM projects p
+        WHERE p.status = 'active' AND p.is_pushed = 0
+          AND NOT EXISTS (
+            SELECT 1 FROM queue q
+            WHERE q.account_role = 'main' AND q.source_type = 'project' AND q.source_id = p.id
+              AND q.status IN ('DRAFT', 'APPROVED')
+          )
+        ORDER BY p.id ASC LIMIT 1
+      `)
+      .get();
+    if (proj) {
+      const { posts, topicTag } = await generateMainProjectDraft(proj, GEMINI_API_KEY);
+      const check = validatePostContent({
+        accountRole: 'main',
+        channelId: CHANNELS.main.channelId,
+        posts,
+        mediaUrl: proj.image_url || '',
+      });
+      if (check.ok) {
+        const scheduledFor = computeJitterTimestamp(now);
+        db.prepare(
+          'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        ).run('main', CHANNELS.main.channelId, 'project', proj.id, JSON.stringify(posts), topicTag || '', proj.image_url || '', 'APPROVED', scheduledFor);
+        db.prepare('UPDATE projects SET used_count = used_count + 1 WHERE id = ?').run(proj.id);
+        created++;
+      }
+    }
+  }
+
+  addAuditLog('INFO', 'AUTO_GENERATE', '', `Generated ${created} item(s) pada ${myt.isoMYT}`);
+  return created;
+}
+
+async function publishQueueItem(item, bypassSchedule = false) {
+  const now = new Date();
+  const checkItem = bypassSchedule ? { ...item, scheduled_for: null } : item;
+  const elig = checkPublishEligibility(db, checkItem, now);
+  if (!elig.eligible) return { ok: false, reason: elig.reason };
+
+  const posts = JSON.parse(item.posts_json || '[]');
+  const validation = validatePostContent({
+    accountRole: item.account_role,
+    channelId: item.channel_id,
+    posts,
+    mediaUrl: item.media_url,
+  });
+  if (!validation.ok) throw new Error(validation.errors.join('; '));
+
+  const publishedPost = await publishToBuffer({
+    token: BUFFER_API_TOKEN,
+    channelId: item.channel_id,
+    posts,
+    mediaUrl: item.media_url,
+    topicTag: item.topic_tag || '',
+  });
+
+  const nowISO = now.toISOString();
+  db.prepare(
+    "UPDATE queue SET status = 'PUBLISHED', published_at = ?, buffer_post_id = ?, error_message = '', updated_at = datetime('now') WHERE id = ?"
+  ).run(nowISO, publishedPost.id || '', item.id);
+
+  if (item.account_role === 'main' && item.source_type === 'project' && item.source_id) {
+    db.prepare('UPDATE projects SET is_pushed = 1, pushed_at = ? WHERE id = ?').run(nowISO, item.source_id);
+  }
+
+  addAuditLog('INFO', 'PUBLISHED', item.account_role, `Queue #${item.id} -> Buffer ID ${publishedPost.id}`);
+  return { ok: true, bufferPostId: publishedPost.id };
+}
+
+async function runWorkerTick() {
+  const approved = db
+    .prepare("SELECT * FROM queue WHERE status = 'APPROVED' ORDER BY scheduled_for ASC, id ASC LIMIT 10")
+    .all();
+  let published = 0;
+  let skipped = 0;
+  for (const item of approved) {
+    try {
+      const res = await publishQueueItem(item, false);
+      if (res.ok) published++;
+      else skipped++;
+    } catch (err) {
+      db.prepare("UPDATE queue SET status = 'FAILED', error_message = ?, updated_at = datetime('now') WHERE id = ?").run(
+        err.message,
+        item.id
+      );
+      addAuditLog('ERROR', 'PUBLISH_FAILED', item.account_role, `Queue #${item.id}: ${err.message}`);
+    }
+  }
+  return { published, skipped };
+}
+
+let schedulerBusy = false;
+async function daemonLoop() {
+  if (schedulerBusy) return;
+  schedulerBusy = true;
+  try {
+    const myt = getMYTParts(new Date());
+    const lastGen = db.prepare("SELECT value FROM kv_state WHERE key = 'last_auto_gen_date'").get()?.value || '';
+    if (myt.minutesOfDay >= 6 * 60 && lastGen !== myt.dateStr) {
+      await runDailyGenerate();
+      db.prepare("INSERT OR REPLACE INTO kv_state (key, value) VALUES ('last_auto_gen_date', ?)").run(myt.dateStr);
+    }
+    await runWorkerTick();
+  } catch (err) {
+    addAuditLog('ERROR', 'DAEMON_LOOP', '', err.message);
+  } finally {
+    schedulerBusy = false;
+  }
+}
+
+async function readJsonBody(req) {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  const raw = Buffer.concat(chunks).toString('utf8');
+  return raw ? JSON.parse(raw) : {};
+}
+
+const MIME_MAP = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+};
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const { pathname } = url;
+
+  try {
+    if (pathname === '/health') {
+      return sendJson(res, { ok: true, service: 'marketing-mij-utm', mytNow: getMYTParts().isoMYT });
+    }
+
+    if (pathname.startsWith('/media/') && req.method === 'GET') {
+      const key = path.basename(pathname.slice('/media/'.length));
+      const filePath = path.join(MEDIA_DIR, key);
+      if (!fs.existsSync(filePath)) {
+        res.writeHead(404);
+        return res.end('Not Found');
+      }
+      const ext = path.extname(key).slice(1).toLowerCase();
+      res.writeHead(200, {
+        'Content-Type': MIME_MAP[ext] || 'application/octet-stream',
+        'Cache-Control': 'public, max-age=31536000',
+      });
+      return fs.createReadStream(filePath).pipe(res);
+    }
+
+    if (pathname === '/' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(renderAdminHTML());
+    }
+
+    if (pathname === '/api/login' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      if (!ADMIN_PASSWORD || body.password === ADMIN_PASSWORD) {
+        return sendJson(res, { ok: true, token: ADMIN_PASSWORD ? signToken(ADMIN_PASSWORD) : 'open' });
+      }
+      return sendJson(res, { error: 'Password salah' }, 401);
+    }
+
+    if (pathname.startsWith('/api/')) {
+      if (!isAuthorized(req)) return sendJson(res, { error: 'Unauthorized' }, 401);
+    }
+
+    if (pathname === '/api/status' && req.method === 'GET') {
+      const myt = getMYTParts(new Date());
+      const todayStartUTC = new Date(Date.parse(`${myt.dateStr}T00:00:00+08:00`)).toISOString();
+      const accounts = ['main', 'second'].map((role) => {
+        const cfg = CHANNELS[role];
+        const pub = db
+          .prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'PUBLISHED' AND published_at >= ?")
+          .get(role, todayStartUTC).c;
+        const draft = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'DRAFT'").get(role).c;
+        const appr = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'APPROVED'").get(role).c;
+        return {
+          role,
+          handle: cfg.handle,
+          maxPerDay: cfg.maxPerDay,
+          publishedToday: pub,
+          draftCount: draft,
+          approvedCount: appr,
+          description:
+            role === 'main'
+              ? 'Otomatis dari Input Project (Sen/Rab/Jum) • Teks + Foto'
+              : '100% Otomatis 24/7 (Harian) • Promosi & Edukasi',
+        };
+      });
+      return sendJson(res, { mytNow: myt.isoMYT, accounts });
+    }
+
+    if (pathname === '/api/upload' && req.method === 'POST') {
+      const webReq = new Request(`http://localhost${req.url}`, {
+        method: 'POST',
+        headers: req.headers,
+        body: Readable.toWeb(req),
+        duplex: 'half',
+      });
+      const form = await webReq.formData();
+      const file = form.get('file');
+      if (!file || typeof file === 'string') return sendJson(res, { error: 'File tidak ditemukan' }, 400);
+      const ext = (file.name.split('.').pop() || 'png').replace(/[^a-z0-9]/gi, '').toLowerCase();
+      const key = `proj-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const buf = Buffer.from(await file.arrayBuffer());
+      fs.writeFileSync(path.join(MEDIA_DIR, key), buf);
+      return sendJson(res, { ok: true, key, url: `${PUBLIC_BASE_URL}/media/${key}` });
+    }
+
+    if (pathname === '/api/projects' && req.method === 'GET') {
+      const onlyPushed = url.searchParams.get('pushed') === '1';
+      const whereClause = onlyPushed ? 'WHERE is_pushed = 1' : '';
+      const items = db.prepare(`SELECT * FROM projects ${whereClause} ORDER BY pushed_at DESC, id DESC LIMIT 100`).all();
+      return sendJson(res, { items });
+    }
+
+    if (pathname === '/api/projects' && req.method === 'POST') {
+      const b = await readJsonBody(req);
+      if (!b.name || !b.client_type || !b.problem_solved || !b.solution_summary) {
+        return sendJson(res, { error: 'Nama project, jenis klien, masalah, dan solusi wajib diisi' }, 400);
+      }
+      const dup = db.prepare('SELECT id FROM projects WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1').get(b.name);
+      if (dup) return sendJson(res, { error: `Project "${b.name}" sudah ada (#${dup.id}) — anti-dobel` }, 409);
+
+      const resIns = db
+        .prepare(
+          'INSERT INTO projects (name, client_type, problem_solved, solution_summary, result_metric, live_url, image_url) VALUES (?, ?, ?, ?, ?, ?, ?)'
+        )
+        .run(
+          b.name.trim(),
+          b.client_type.trim(),
+          b.problem_solved.trim(),
+          b.solution_summary.trim(),
+          b.result_metric || '',
+          b.live_url || 'https://mijdigital.my',
+          b.image_url || ''
+        );
+      return sendJson(res, { ok: true, id: Number(resIns.lastInsertRowid) });
+    }
+
+    const projDraftMatch = pathname.match(/^\/api\/projects\/(\d+)\/draft$/);
+    if (projDraftMatch && req.method === 'POST') {
+      const proj = db.prepare('SELECT * FROM projects WHERE id = ?').get(Number(projDraftMatch[1]));
+      if (!proj) return sendJson(res, { error: 'Project tidak ditemukan' }, 404);
+      if (proj.is_pushed) return sendJson(res, { error: `Project "${proj.name}" sudah di-push — terkunci anti-dobel.` }, 409);
+      const activeQ = db
+        .prepare("SELECT id, status FROM queue WHERE account_role = 'main' AND source_type = 'project' AND source_id = ? AND status IN ('DRAFT', 'APPROVED') LIMIT 1")
+        .get(proj.id);
+      if (activeQ) return sendJson(res, { error: `Project "${proj.name}" sudah dijadwalkan (#${activeQ.id}).` }, 409);
+
+      const { posts, topicTag } = await generateMainProjectDraft(proj, GEMINI_API_KEY);
+      const check = validatePostContent({
+        accountRole: 'main',
+        channelId: CHANNELS.main.channelId,
+        posts,
+        mediaUrl: proj.image_url || '',
+      });
+      if (!check.ok) return sendJson(res, { error: check.errors.join('; ') }, 400);
+
+      const scheduledFor = computeJitterTimestamp(new Date());
+      const ins = db
+        .prepare(
+          'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )
+        .run('main', CHANNELS.main.channelId, 'project', proj.id, JSON.stringify(posts), topicTag || '', proj.image_url || '', 'APPROVED', scheduledFor);
+      db.prepare('UPDATE projects SET used_count = used_count + 1 WHERE id = ?').run(proj.id);
+      return sendJson(res, { ok: true, queueId: Number(ins.lastInsertRowid), scheduledFor });
+    }
+
+    if (pathname === '/api/topics' && req.method === 'POST') {
+      const b = await readJsonBody(req);
+      if (!b.title || !b.angle) return sendJson(res, { error: 'Judul dan sudut pandang wajib diisi' }, 400);
+      const resIns = db
+        .prepare('INSERT INTO topics (pillar, title, angle, cta_path, cta_keyword) VALUES (?, ?, ?, ?, ?)')
+        .run(b.pillar || 'business_system', b.title, b.angle, 'mijdigital.my', b.cta_keyword || 'RUJUKAN');
+      return sendJson(res, { ok: true, id: Number(resIns.lastInsertRowid) });
+    }
+
+    if (pathname === '/api/seo/realtime' && req.method === 'GET') {
+      const pillar = url.searchParams.get('pillar') || 'business_system';
+      const q = url.searchParams.get('q');
+      const seo = await getRealtimeSEOContext(pillar, q ? [q] : null);
+      return sendJson(res, { ok: true, pillar, ...seo });
+    }
+
+    if (pathname === '/api/logs' && req.method === 'GET') {
+      const items = db.prepare('SELECT * FROM audit_logs ORDER BY id DESC LIMIT 60').all();
+      return sendJson(res, { items });
+    }
+
+    return sendJson(res, { error: 'Not Found' }, 404);
+  } catch (err) {
+    return sendJson(res, { error: err.message || 'Internal Error' }, 500);
+  }
+});
+
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`MIJ Digital Threads Engine running on http://127.0.0.1:${PORT}`);
+  setTimeout(daemonLoop, 4000);
+  setInterval(daemonLoop, 60 * 1000);
+});

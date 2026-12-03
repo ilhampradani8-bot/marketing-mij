@@ -13,7 +13,7 @@ function cleanTopicTag(tag, fallback) {
   return clean ? clean.slice(0, 40) : fallback;
 }
 
-async function callGemini(apiKey, prompt, fallbackTopic) {
+async function callGeminiRaw(apiKey, prompt) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
   const res = await fetch(url, {
     method: 'POST',
@@ -31,7 +31,11 @@ async function callGemini(apiKey, prompt, fallbackTopic) {
   }
   const data = await res.json();
   const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  const parsed = JSON.parse(rawText);
+  return JSON.parse(rawText);
+}
+
+async function callGemini(apiKey, prompt, fallbackTopic) {
+  const parsed = await callGeminiRaw(apiKey, prompt);
   if (Array.isArray(parsed.posts) && parsed.posts.length === 3) {
     return {
       posts: parsed.posts.map(trimPost),
@@ -39,6 +43,56 @@ async function callGemini(apiKey, prompt, fallbackTopic) {
     };
   }
   throw new Error('Format JSON Gemini tidak valid (wajib 3 bahagian)');
+}
+
+/**
+ * TAHAP 1: AI merancang jadwal judul & tema harian sebelum membuat postingan,
+ * mempertimbangkan postingan yang sudah ada (anti-ulang) dan data SEO real-time Malaysia.
+ */
+export async function planDailyThemes({ recentTitles = [], seoContext = {}, count = 2, fallbackTopics = [] }, geminiApiKey = '') {
+  const kws = (seoContext.keywords || []).slice(0, 8).join(', ') || 'sistem booking, automasi bisnes, laman web custom';
+  const trends = (seoContext.trendsMY || []).slice(0, 5).map((t) => t.title).join(', ') || '-';
+  const historyText = recentTitles.length > 0 ? recentTitles.slice(0, 20).map((t, i) => `${i + 1}. ${t}`).join('\n') : 'Belum ada postingan sebelumnya.';
+
+  if (geminiApiKey) {
+    try {
+      const prompt = `Anda adalah Ketua Strategi Konten untuk "Nota Bisnes" (@notabisnes_mij) di Malaysia.
+TUGAS: Rancang tepat ${count} jadual JUDUL & TEMA HARIAN untuk hari ini sebelum penulis menghasilkan utas Threads.
+
+PERTIMBANGAN WAJIB:
+1. ELAKKAN PENGULANGAN: Jangan ulang atau buat judul/sudut pandang yang sama dengan senarai postingan yang sudah ada di bawah.
+2. DATA MESIN SEO REAL-TIME MALAYSIA:
+   - Kata kunci carian Google/Autocomplete Malaysia: [${kws}]
+   - Topik trending Malaysia hari ini: [${trends}]
+   Gunakan kata kunci SEO di atas secara natural untuk mencipta sudut pandang operasi bisnes Malaysia (klinik, hartanah, kereta sewa, agensi servis, UKM).
+
+SENARAI POSTINGAN YANG SUDAH ADA (JANGAN ULANG):
+${historyText}
+
+Pulangkan JSON tepat dalam format:
+{"plans": [{"title": "Judul ringkas & tajam", "theme": "Sudut pandang masalah operasi & penyelesaiannya", "seo_keywords": "1-2 kata kunci SEO yang dipilih"}]}`;
+
+      const parsed = await callGeminiRaw(geminiApiKey, prompt);
+      if (Array.isArray(parsed.plans) && parsed.plans.length > 0) {
+        return parsed.plans.slice(0, count).map((p, idx) => ({
+          title: String(p.title || '').trim(),
+          theme: String(p.theme || '').trim(),
+          seoKeywords: String(p.seo_keywords || '').trim(),
+          modCta: idx % 2 === 0 ? 'DISKUSI' : 'RUJUKAN',
+        })).filter((p) => p.title && p.theme);
+      }
+    } catch {
+      // Fallback ke topik yang belum dipakai
+    }
+  }
+
+  return fallbackTopics.slice(0, count).map((t, idx) => ({
+    title: t.title,
+    theme: t.angle,
+    seoKeywords: (seoContext.keywords || []).slice(0, 2).join(', ') || 'automasi bisnes',
+    modCta: idx % 2 === 0 ? 'DISKUSI' : 'RUJUKAN',
+    topicId: t.id,
+  }));
 }
 
 /**

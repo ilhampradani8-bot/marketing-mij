@@ -71,6 +71,19 @@ export function initDB() {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS daily_plans (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      plan_date TEXT NOT NULL,
+      account_role TEXT NOT NULL,
+      planned_title TEXT NOT NULL,
+      planned_theme TEXT NOT NULL,
+      seo_keywords TEXT DEFAULT '',
+      mod_cta TEXT DEFAULT 'DISKUSI',
+      status TEXT NOT NULL DEFAULT 'PLANNED',
+      queue_id INTEGER DEFAULT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   const topicCount = db.prepare('SELECT COUNT(*) AS c FROM topics').get().c;

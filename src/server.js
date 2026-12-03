@@ -8,7 +8,7 @@ import { db, initDB, MEDIA_DIR } from './db.js';
 import { CHANNELS, getMYTParts } from './config.js';
 import { validatePostContent, checkPublishEligibility, computeJitterTimestamp } from './guardrails.js';
 import { publishToBuffer } from './bufferClient.js';
-import { generateMainProjectDraft, generateSecondTopicDraft } from './generator.js';
+import { generateMainProjectDraft, generateSecondTopicDraft, planDailyThemes } from './generator.js';
 import { renderAdminHTML } from './ui.js';
 import { getRealtimeSEOContext } from './seoRealtime.js';
 
@@ -81,15 +81,45 @@ async function runDailyGenerate() {
   const myt = getMYTParts(now);
   let created = 0;
 
-  // 1. Akun Second (@notabisnis_mij): 100% Otomatis -> langsung APPROVED + random jitter
-  const topics = db
+  // 1. Akun Second (@notabisnis_mij):
+  // TAHAP 1: Buat jadwal judul & tema harian dulu dengan mempertimbangkan postingan sebelumnya + mesin SEO
+  const recentPlans = db
+    .prepare('SELECT planned_title FROM daily_plans ORDER BY id DESC LIMIT 20')
+    .all()
+    .map((r) => r.planned_title);
+  const recentQueuePosts = db
+    .prepare("SELECT posts_json FROM queue WHERE account_role = 'second' ORDER BY id DESC LIMIT 10")
+    .all()
+    .map((r) => {
+      try {
+        return JSON.parse(r.posts_json)[0]?.slice(0, 80) || '';
+      } catch {
+        return '';
+      }
+    })
+    .filter(Boolean);
+  const recentTitles = [...new Set([...recentPlans, ...recentQueuePosts])];
+
+  const fallbackTopics = db
     .prepare('SELECT * FROM topics WHERE is_active = 1 ORDER BY used_count ASC, id ASC LIMIT 2')
     .all();
 
+  const seoContext = await getRealtimeSEOContext('business_system').catch(() => ({ keywords: [], trendsMY: [] }));
+  const dailyPlans = await planDailyThemes(
+    { recentTitles, seoContext, count: 2, fallbackTopics },
+    GEMINI_API_KEY
+  );
+
+  // TAHAP 2: Generate postingan berdasarkan jadwal harian yang sudah dibuat
   let slotIdx = 0;
-  for (const topic of topics) {
-    const modCta = topic.used_count % 2 === 0 ? 'DISKUSI' : 'RUJUKAN';
-    const { posts, topicTag } = await generateSecondTopicDraft(topic, GEMINI_API_KEY, modCta);
+  for (const plan of dailyPlans) {
+    const planIns = db
+      .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(myt.dateStr, 'second', plan.title, plan.theme, plan.seoKeywords || '', plan.modCta, 'PLANNED');
+    const planId = Number(planIns.lastInsertRowid);
+
+    const topicInput = { title: plan.title, angle: plan.theme, pillar: 'business_system' };
+    const { posts, topicTag } = await generateSecondTopicDraft(topicInput, GEMINI_API_KEY, plan.modCta);
     const check = validatePostContent({
       accountRole: 'second',
       channelId: CHANNELS.second.channelId,
@@ -98,10 +128,13 @@ async function runDailyGenerate() {
     });
     if (check.ok) {
       const scheduledFor = computeAutoSlotISO(myt.dateStr, slotIdx++, now);
-      db.prepare(
+      const qIns = db.prepare(
         'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-      ).run('second', CHANNELS.second.channelId, 'topic', topic.id, JSON.stringify(posts), topicTag || '', 'APPROVED', scheduledFor);
-      db.prepare("UPDATE topics SET used_count = used_count + 1, last_used_at = datetime('now') WHERE id = ?").run(topic.id);
+      ).run('second', CHANNELS.second.channelId, 'topic', plan.topicId || planId, JSON.stringify(posts), topicTag || '', 'APPROVED', scheduledFor);
+      db.prepare("UPDATE daily_plans SET status = 'QUEUED', queue_id = ? WHERE id = ?").run(Number(qIns.lastInsertRowid), planId);
+      if (plan.topicId) {
+        db.prepare("UPDATE topics SET used_count = used_count + 1, last_used_at = datetime('now') WHERE id = ?").run(plan.topicId);
+      }
       created++;
     }
   }
@@ -393,6 +426,11 @@ const server = http.createServer(async (req, res) => {
       const q = url.searchParams.get('q');
       const seo = await getRealtimeSEOContext(pillar, q ? [q] : null);
       return sendJson(res, { ok: true, pillar, ...seo });
+    }
+
+    if (pathname === '/api/plans' && req.method === 'GET') {
+      const items = db.prepare('SELECT * FROM daily_plans ORDER BY id DESC LIMIT 30').all();
+      return sendJson(res, { items });
     }
 
     if (pathname === '/api/logs' && req.method === 'GET') {

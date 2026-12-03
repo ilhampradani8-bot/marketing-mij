@@ -383,7 +383,11 @@ export default {
 
       // Projects endpoints (@mijdigital.my)
       if (pathname === '/api/projects' && request.method === 'GET') {
-        const res = await db.prepare('SELECT * FROM projects ORDER BY id DESC LIMIT 50').all();
+        const res = await db.prepare(`
+          SELECT p.*,
+            (SELECT q.status FROM queue q WHERE q.account_role = 'main' AND q.source_type = 'project' AND q.source_id = p.id ORDER BY q.id DESC LIMIT 1) AS queue_status
+          FROM projects p ORDER BY p.is_pushed ASC, p.id DESC LIMIT 100
+        `).all();
         return json({ items: res.results || [] });
       }
       if (pathname === '/api/projects' && request.method === 'POST') {
@@ -391,13 +395,20 @@ export default {
         if (!b.name || !b.client_type || !b.problem_solved || !b.solution_summary) {
           return json({ error: 'Nama project, jenis klien, masalah, dan solusi wajib diisi' }, 400);
         }
+        const dup = await db
+          .prepare('SELECT id FROM projects WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1')
+          .bind(b.name)
+          .first();
+        if (dup) {
+          return json({ error: `Project "${b.name}" sudah ada di list (#${dup.id}) — anti-dobel` }, 409);
+        }
         const res = await db
           .prepare('INSERT INTO projects (name, client_type, problem_solved, solution_summary, result_metric, live_url, image_url) VALUES (?, ?, ?, ?, ?, ?, ?)')
           .bind(
-            b.name,
-            b.client_type,
-            b.problem_solved,
-            b.solution_summary,
+            b.name.trim(),
+            b.client_type.trim(),
+            b.problem_solved.trim(),
+            b.solution_summary.trim(),
             b.result_metric || '',
             b.live_url || 'https://mijdigital.my',
             b.image_url || ''
@@ -410,6 +421,16 @@ export default {
       if (projDraftMatch && request.method === 'POST') {
         const proj = await db.prepare('SELECT * FROM projects WHERE id = ?').bind(Number(projDraftMatch[1])).first();
         if (!proj) return json({ error: 'Project tidak ditemukan' }, 404);
+        if (proj.is_pushed) {
+          return json({ error: `Project "${proj.name}" sudah di-push (${proj.pushed_at || ''}) dan terkunci anti-dobel.` }, 409);
+        }
+        const activeQ = await db
+          .prepare("SELECT id, status FROM queue WHERE account_role = 'main' AND source_type = 'project' AND source_id = ? AND status IN ('DRAFT', 'APPROVED') LIMIT 1")
+          .bind(proj.id)
+          .first();
+        if (activeQ) {
+          return json({ error: `Project "${proj.name}" sudah ada di antrian (#${activeQ.id} - ${activeQ.status}).` }, 409);
+        }
         const posts = await generateMainProjectDraft(proj, env.GEMINI_API_KEY || '');
         const check = validatePostContent({
           accountRole: 'main',

@@ -343,23 +343,39 @@ export function renderAdminHTML() {
 
     async function loadProjects() {
       const data = await api('/api/projects');
-      document.getElementById('projects-list').innerHTML = data.items.map(p => {
-        const pushedBadge = p.is_pushed
-          ? '<span class="badge badge-PUBLISHED">Sudah di-Push' + (p.pushed_at ? ' (' + p.pushed_at.slice(0, 10) + ')' : '') + '</span>'
-          : '<span class="badge badge-APPROVED">Belum di-Push</span>';
-        const btnLabel = p.is_pushed ? 'Jadwalkan Ulang (@mijdigital.my)' : 'Jadwalkan ke Antrian (@mijdigital.my)';
-        return \`
-        <div class="card" style="margin-bottom:10px">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-            <div><b>\${p.name}</b> <span class="subtitle">(\${p.client_type})</span></div>
-            \${pushedBadge}
-          </div>
-          <div class="subtitle" style="margin:6px 0">Masalah: \${p.problem_solved} | Solusi: \${p.solution_summary}</div>
-          \${p.image_url ? '<img class="preview" src="' + p.image_url + '" />' : ''}
-          <button class="\${p.is_pushed ? 'secondary' : ''}" onclick="draftFromProject(\${p.id})">\${btnLabel}</button>
+      const items = data.items || [];
+      const pushedCount = items.filter(p => p.is_pushed).length;
+      const unpushedCount = items.length - pushedCount;
+      const summary = \`
+        <div class="card" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+          <b>List Project (@mijdigital.my) — Tersimpan Permanen (Anti-Dobel)</b>
+          <span class="subtitle">Total: <b>\${items.length}</b> • Belum di-Push: <b>\${unpushedCount}</b> • Sudah di-Push: <b>\${pushedCount}</b></span>
         </div>
       \`;
-      }).join('');
+      document.getElementById('projects-list').innerHTML = summary + (items.length === 0
+        ? '<div class="card">Belum ada project. Tambahkan project pertama di form atas.</div>'
+        : items.map(p => {
+          let statusBadge = '<span class="badge badge-APPROVED">Belum di-Push</span>';
+          let actionHtml = \`<button onclick="draftFromProject(\${p.id})">Jadwalkan ke Antrian (@mijdigital.my)</button>\`;
+          if (p.is_pushed) {
+            statusBadge = '<span class="badge badge-PUBLISHED">Sudah di-Push' + (p.pushed_at ? ' • ' + p.pushed_at.slice(0, 10) : '') + '</span>';
+            actionHtml = '<span class="subtitle">Terkunci (Sudah tayang, tidak dijadwalkan lagi)</span>';
+          } else if (p.queue_status === 'DRAFT' || p.queue_status === 'APPROVED') {
+            statusBadge = '<span class="badge badge-DRAFT">Di Antrian (' + p.queue_status + ')</span>';
+            actionHtml = '<span class="subtitle">Sedang menunggu di tab Antrian & Kurasi</span>';
+          }
+          return \`
+          <div class="card" style="margin-bottom:10px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <div><b>#\${p.id} \${p.name}</b> <span class="subtitle">(\${p.client_type})</span></div>
+              \${statusBadge}
+            </div>
+            <div class="subtitle" style="margin:6px 0">Masalah: \${p.problem_solved} | Solusi: \${p.solution_summary}</div>
+            \${p.image_url ? '<img class="preview" src="' + p.image_url + '" />' : ''}
+            <div style="margin-top:8px">\${actionHtml}</div>
+          </div>
+        \`;
+        }).join(''));
     }
 
     async function createProject() {

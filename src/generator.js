@@ -42,35 +42,35 @@ async function callGemini(apiKey, prompt, fallbackTopic) {
       topicTag: cleanTopicTag(parsed.topic, fallbackTopic),
     };
   }
-  throw new Error('Format JSON Gemini tidak valid (wajib 3 bahagian)');
+  throw new Error('Invalid Gemini JSON format (must have 3 posts)');
 }
 
 /**
- * TAHAP 1: AI merancang jadwal judul & tema harian sebelum membuat postingan,
- * mempertimbangkan postingan yang sudah ada (anti-ulang) dan data SEO real-time Malaysia.
+ * STAGE 1: AI plans daily titles and themes before writing posts,
+ * avoiding repeats from recent posts and using real-time Malaysia SEO keywords.
  */
 export async function planDailyThemes({ recentTitles = [], seoContext = {}, count = 2, fallbackTopics = [] }, geminiApiKey = '') {
-  const kws = (seoContext.keywords || []).slice(0, 8).join(', ') || 'sistem booking, automasi bisnes, laman web custom';
+  const kws = (seoContext.keywords || []).slice(0, 8).join(', ') || 'booking system, business automation, custom website';
   const trends = (seoContext.trendsMY || []).slice(0, 5).map((t) => t.title).join(', ') || '-';
-  const historyText = recentTitles.length > 0 ? recentTitles.slice(0, 20).map((t, i) => `${i + 1}. ${t}`).join('\n') : 'Belum ada postingan sebelumnya.';
+  const historyText = recentTitles.length > 0 ? recentTitles.slice(0, 20).map((t, i) => `${i + 1}. ${t}`).join('\n') : 'No previous posts yet.';
 
   if (geminiApiKey) {
     try {
-      const prompt = `Anda adalah Ketua Strategi Konten untuk "Nota Bisnes" (@notabisnes_mij) di Malaysia.
-TUGAS: Rancang tepat ${count} jadual JUDUL & TEMA HARIAN untuk hari ini sebelum penulis menghasilkan utas Threads.
+      const prompt = `You are the Lead Content Strategist for "Nota Bisnes" (@notabisnes_mij) targeting Malaysian business owners.
+TASK: Plan exactly ${count} fresh DAILY TITLES & THEMES in English before generating Threads posts.
 
-PERTIMBANGAN WAJIB:
-1. ELAKKAN PENGULANGAN: Jangan ulang atau buat judul/sudut pandang yang sama dengan senarai postingan yang sudah ada di bawah.
-2. DATA MESIN SEO REAL-TIME MALAYSIA:
-   - Kata kunci carian Google/Autocomplete Malaysia: [${kws}]
-   - Topik trending Malaysia hari ini: [${trends}]
-   Gunakan kata kunci SEO di atas secara natural untuk mencipta sudut pandang operasi bisnes Malaysia (klinik, hartanah, kereta sewa, agensi servis, UKM).
+MANDATORY CONSIDERATIONS:
+1. AVOID REPETITION: Do not repeat or closely mirror any title/angle from the existing posts list below.
+2. REAL-TIME MALAYSIA SEO DATA:
+   - Live Google/Autocomplete keywords in Malaysia: [${kws}]
+   - Trending topics in Malaysia today: [${trends}]
+   Incorporate relevant SEO keywords naturally for Malaysian SMEs (clinics, property agents, car rentals, service agencies).
 
-SENARAI POSTINGAN YANG SUDAH ADA (JANGAN ULANG):
+EXISTING POSTS (DO NOT REPEAT):
 ${historyText}
 
-Pulangkan JSON tepat dalam format:
-{"plans": [{"title": "Judul ringkas & tajam", "theme": "Sudut pandang masalah operasi & penyelesaiannya", "seo_keywords": "1-2 kata kunci SEO yang dipilih"}]}`;
+Return exact JSON:
+{"plans": [{"title": "Sharp concise English title", "theme": "Operational pain point and digital solution angle in English", "seo_keywords": "1-2 chosen SEO keywords"}]}`;
 
       const parsed = await callGeminiRaw(geminiApiKey, prompt);
       if (Array.isArray(parsed.plans) && parsed.plans.length > 0) {
@@ -82,76 +82,73 @@ Pulangkan JSON tepat dalam format:
         })).filter((p) => p.title && p.theme);
       }
     } catch {
-      // Fallback ke topik yang belum dipakai
+      // Fallback below
     }
   }
 
   return fallbackTopics.slice(0, count).map((t, idx) => ({
     title: t.title,
     theme: t.angle,
-    seoKeywords: (seoContext.keywords || []).slice(0, 2).join(', ') || 'automasi bisnes',
+    seoKeywords: (seoContext.keywords || []).slice(0, 2).join(', ') || 'business automation',
     modCta: idx % 2 === 0 ? 'DISKUSI' : 'RUJUKAN',
     topicId: t.id,
   }));
 }
 
 /**
- * Akun Utama (@mijdigital.my) — Copywriter & Brand Strategist rasmi MIJ Digital ENT.
- * Dilengkapi SEO Kata Kunci Manusiawi + Scroll-Stopper Hook + Topic Tag Threads.
+ * Main Account (@mijdigital.my) — Official Copywriter & Brand Strategist for MIJ Digital ENT.
+ * 100% English, authoritative, max 280 chars per post, no Post 1 CTA/URL, Post 3 points to pinned profile.
  */
 export async function generateMainProjectDraft(project, geminiApiKey = '') {
-  const fallbackTopic = 'Sistem Perniagaan';
+  const fallbackTopic = 'Business Systems';
   const seo = await getRealtimeSEOContext('business_system', [
-    `sistem ${project.client_type}`,
-    'laman web custom',
+    `${project.client_type} system malaysia`,
+    'custom website malaysia',
   ]).catch(() => ({ keywords: [] }));
   const realtimeKwText = seo.keywords.length > 0
     ? seo.keywords.slice(0, 5).join(', ')
-    : 'laman web custom, sistem perniagaan, website korporat Malaysia';
+    : 'custom website, business systems, booking system, corporate website';
 
   if (geminiApiKey) {
     try {
-      const prompt = `Anda adalah Copywriter & Brand Strategist rasmi untuk MIJ Digital ENT (mijdigital.my), sebuah agensi pembangunan laman web custom dan sistem perniagaan (Business Systems) di Malaysia.
+      const prompt = `You are the official Copywriter & Brand Strategist for MIJ Digital ENT (mijdigital.my), a custom web & business systems agency in Malaysia.
 
-IDENTITI & PERANAN AKAUN:
-- Nama Akaun: @mijdigital.my (Akaun Brand Rasmi).
-- Posisi: Agensi teknologi moden yang membina sistem dari sifar (custom code / mixed-mode AI-assisted development) tanpa menggunakan template WordPress yang berat dan lambat.
-- Produk Utama:
-  1. Personal Branding Website (RM999) - siap 3–7 hari.
-  2. Corporate Branding Website (RM4,999) - siap 7–14 hari.
-  3. Custom Business System (Harga Custom) - sistem tempahan (booking), CRM, POS, pengurusan klinik, hartanah, atau sewaan.
-  *Semua pakej disertakan jaminan penyelenggaraan (maintenance) percuma 1 tahun dan bayaran fleksibel (50% deposit, 50% selepas siap).
+ACCOUNT IDENTITY & POSITIONING:
+- Account: @mijdigital.my (Official Brand Authority).
+- Positioning: Modern tech agency building systems from scratch (custom code / AI-assisted engineering) without bloated WordPress templates.
+- Core Offerings:
+  1. Personal Branding Website (RM999) - 3–7 days.
+  2. Corporate Branding Website (RM4,999) - 7–14 days.
+  3. Custom Business System (Custom pricing) - booking, CRM, POS, clinic, property, or rental systems.
+  *Includes 1-year free maintenance and 50/50 milestone payment.
 
-GAYA BAHASA & SEO MANUSIAWI:
-- Bahasa Melayu perniagaan Malaysia yang profesional, tegas, dan berwibawa (campuran istilah teknikal Bahasa Inggeris yang natural seperti custom code, conversion, speed, security, maintenance).
-- Sisipkan 1–2 kata kunci carian organik Malaysia real-time berikut secara natural dan manusiawi (pilih yang paling sesuai, jangan dipaksa): [${realtimeKwText}].
-- DILARANG menggunakan bahasa pasar/singkatan chat (seperti yg, dgn, sy, xde, korang). Gunakan "anda", "kami", "perniagaan", "laman web".
-- Nada bersifat consultative dan berautoriti—bukan terdesak mencari pelanggan.
+LANGUAGE & HUMAN SEO:
+- Write 100% in clean, authoritative, consultative Business English.
+- Naturally weave in 1–2 real-time Malaysia SEO keywords where relevant: [${realtimeKwText}] (never sound robotic).
+- No slang, no hashtags, max 1-2 professional emojis if needed.
 
-FORMULA VIRAL THREADS & STRUKTUR (WAJIB PATUH):
-Tulis tepat 3 bahagian pendek (MAKSIMUM 280 AKSARA setiap bahagian):
-- Post 1 (Scroll-Stopper Hook, TANPA URL & TANPA CTA): Mulakan baris pertama dengan kontras tajam atau realitas kos/kelajuan industri yang menghentikan scroll berdasarkan masalah projek ini. JANGAN tulis ayat ajakan seperti "Teruskan membaca" atau "Baca seterusnya".
-- Post 2 (Bukti Teknikal): Penjelasan ringkas bagaimana pendekatan custom code MIJ Digital menyelesaikan projek ini dengan lebih selamat, laju, dan kalis masa depan berbanding template biasa.
-- Post 3 (Arahan ke Pinned Profile): Tutup dengan kenyataan ringkas dan berwibawa yang mengarahkan pembaca menyemak butiran lanjut, nombor WhatsApp rasmi, dan laman web di pinned post profil ini.
+VIRAL THREADS STRUCTURE (STRICT):
+Write exactly 3 short posts (MAX 280 CHARACTERS EACH):
+- Post 1 (Scroll-Stopper Hook, NO URL & NO CTA): Open with a sharp industry contrast or operational reality based on this project's problem. NEVER write "Read more", "Keep reading", or any CTA.
+- Post 2 (Technical Proof): Briefly explain how MIJ Digital's custom code solved this project for higher speed, security, and scalability over templates.
+- Post 3 (Pinned Profile Reference): Close authoritatively directing readers to check the pinned post on this profile for the official WhatsApp number and website.
 
-BATASAN KETAT:
-1. JANGAN sesekali menyebut identiti peribadi pemilik (owner) atau latar belakang akademiknya.
-2. JANGAN menjanjikan kalkulator percuma atau alat audit automatik.
-3. JANGAN letakkan pautan (URL) atau nombor telefon terus dalam teks. Arahkan hanya ke pinned post profil ini pada Post 3.
-4. Tiada hashtag dan maksimum 1-2 emoji profesional jika perlu.
-5. Sertakan 1 Topic Tag Threads rasmi (1–3 kata tanpa #) dalam medan "topic" (contoh: "Laman Web Custom" atau "Sistem Perniagaan").
+STRICT RULES:
+1. NEVER mention the owner's personal identity or academic background.
+2. NEVER promise a free calculator or automated audit tool.
+3. NEVER include URLs or phone numbers directly in the text; refer readers to the pinned post on this profile in Post 3.
 
-Data Projek:
-- Nama Projek: ${project.name}
-- Jenis Klien: ${project.client_type}
-- Masalah Asal: ${project.problem_solved}
-- Solusi Dibina: ${project.solution_summary}
-- Impak/Hasil: ${project.result_metric || 'Aliran kerja lebih pantas dan tersusun'}
+Project Data:
+- Project Name: ${project.name}
+- Client Type: ${project.client_type}
+- Original Problem: ${project.problem_solved}
+- Solution Built: ${project.solution_summary}
+- Impact: ${project.result_metric || 'Faster, structured operations'}
 
-Pulangkan JSON tepat tanpa kata pengantar: {"topic": "Topic Tag", "posts": ["post 1", "post 2", "post 3"]}`;
+Return exact JSON: {"topic": "1-3 word English Threads Topic Tag without #", "posts": ["post 1", "post 2", "post 3"]}`;
       return await callGemini(geminiApiKey, prompt, fallbackTopic);
     } catch {
-      // Fallback ke template patuh aturan
+      // Fallback below
     }
   }
 
@@ -159,95 +156,93 @@ Pulangkan JSON tepat tanpa kata pengantar: {"topic": "Topic Tag", "posts": ["pos
     topicTag: fallbackTopic,
     posts: [
       trimPost(
-        `Website ${project.client_type} yang lambat bukan sekadar isu teknikal—ia menolak pelanggan terus ke pesaing. Banyak syarikat masih terperangkap dengan ${project.problem_solved.toLowerCase()}.`
+        `Slow websites and manual workflows quietly cost ${project.client_type} businesses their best clients. Relying on fragmented tools leads directly to operational bottlenecks.`
       ),
       trimPost(
-        `Untuk ${project.name}, kami membina laman web custom & sistem perniagaan dari sifar: ${project.solution_summary}. Tanpa template berat, lebih selamat, laju, dan jaminan maintenance 1 tahun.`
+        `For ${project.name}, we engineered a custom code system from scratch: ${project.solution_summary}. Zero bloated templates, faster performance, and backed by 1-year maintenance.`
       ),
       trimPost(
-        `Standard digital hari ini menuntut kelajuan dan kebolehpercayaan. Butiran pakej, portofolio, nombor WhatsApp rasmi, dan laman web kami boleh disemak di pinned post profil ini.`
+        `Digital infrastructure should match your growth. Check the pinned post on this profile for package details, our official WhatsApp number, and website.`
       ),
     ],
   };
 }
 
 /**
- * Akun Second (@notabisnis_mij) — Editor Utama "Nota Bisnes".
- * Dilengkapi SEO Kata Kunci Manusiawi + Scroll-Stopper Hook + Reply-Bait Ringan + Topic Tag Threads.
+ * Second Account (@notabisnis_mij) — Chief Editor of "Nota Bisnes".
+ * 100% English, max 280 chars per post, no Post 1 CTA, Post 3 uses DISKUSI or pinned-profile RUJUKAN.
  */
 export async function generateSecondTopicDraft(topic, geminiApiKey = '', modCta = 'DISKUSI') {
   const activeMode = modCta === 'RUJUKAN' ? 'RUJUKAN' : 'DISKUSI';
-  const fallbackTopic = 'Bisnes Malaysia';
+  const fallbackTopic = 'Business Automation';
   const seo = await getRealtimeSEOContext(topic.pillar || 'default').catch(() => ({ keywords: [] }));
   const realtimeKwText = seo.keywords.length > 0
     ? seo.keywords.slice(0, 5).join(', ')
-    : 'automasi bisnes, sistem booking, sistem klinik, pengurusan pelanggan';
+    : 'business automation, booking system, custom website, clinic management';
 
   if (geminiApiKey) {
     try {
-      const prompt = `Anda adalah Editor Utama untuk "Nota Bisnes" (@notabisnes.my), sebuah akaun media bebas di Threads yang berkongsi strategi kecekapan operasi, automasi, dan sistem digital untuk pemilik bisnes di Malaysia.
+      const prompt = `You are the Chief Editor for "Nota Bisnes" (@notabisnes_mij), an independent business operations & digital strategy account on Threads for Malaysian business owners.
 
-IDENTITI & SASARAN:
-- Nama Akaun: Nota Bisnes (@notabisnes.my).
-- Pembaca Utama: Pemilik klinik, ejen hartanah, pengusaha kereta sewa, agensi servis, dan pengasas UKM di Malaysia.
-- Peranan: Pemerhati & penganalisis operasi bisnes (bukan jurujual). Membantu pemilik bisnes melihat kerugian masa dan wang akibat sistem manual.
+IDENTITY & AUDIENCE:
+- Audience: Clinic owners, property agents, car rental operators, service agencies, and SME founders in Malaysia.
+- Role: Business operations analyst (not a pushy salesperson), exposing hidden time and revenue leaks caused by manual workflows.
 
-GAYA BAHASA & SEO MANUSIAWI:
-- Bahasa Melayu bisnes Malaysia yang bersih, padat, dan matang (gaya newsletter bisnes moden).
-- Sisipkan 1–2 kata kunci carian Google Malaysia real-time berikut secara natural dan manusiawi (pilih yang paling relevan, jangan kelihatan seperti spam SEO): [${realtimeKwText}].
-- Gunakan kata ganti "anda" atau "pemilik bisnes".
-- DILARANG menggunakan singkatan chat tidak rasmi (seperti yg, dgn, sy, xde, korang).
-- Format 100% teks: perenggan pendek (1–2 ayat per perenggan), tiada hashtag, dan maksimum 1 emoji (👇 atau 🧵) hanya di akhir Post 1 jika perlu.
+LANGUAGE & HUMAN SEO:
+- Write 100% in clean, crisp, modern Business English (newsletter style).
+- Naturally include 1–2 real-time Malaysia SEO keywords where relevant: [${realtimeKwText}] without keyword stuffing.
+- Address the reader as "you" or "business owners".
+- 100% text-only, short paragraphs, zero hashtags, and no slang.
 
-FORMULA VIRAL & POLA STRUKTUR UTAS (WAJIB PATUH):
-Hasilkan tepat 3 bahagian (Post 1, Post 2, Post 3) dengan panjang MAKSIMUM 280 AKSARA setiap bahagian:
+THREAD STRUCTURE (STRICT):
+Generate exactly 3 posts (MAX 280 CHARACTERS EACH):
 
-[POST 1 — SCROLL-STOPPER HOOK & KESAN (TANPA CTA)]
-- Baris 1: Buka dengan kontras tajam atau angka kerugian masa/kos yang menghentikan scroll mengenai satu tabiat operasi manual pemilik bisnes di Malaysia.
-- Baris 2: Nyatakan kesan terus kepada kerugian masa, pelanggan lari, atau kos tersembunyi. DILARANG menulis ayat ajakan seperti "Teruskan membaca", "Baca sambungan", atau "Klik sini".
+[POST 1 — SCROLL-STOPPER HOOK & IMPACT (NO CTA)]
+- Line 1: A sharp contrast or time/cost loss hook about a manual habit Malaysian SMEs still keep.
+- Line 2: Direct impact on lost hours, missed leads, or hidden costs. NEVER write "Read on", "Keep reading", or any CTA.
 
-[POST 2 — 3 PUNCA KEBOCORAN]
-- Senaraikan tepat 3 poin bernombor (1, 2, 3) yang menjelaskan bagaimana masalah di Post 1 berlaku dalam operasi harian secara ringkas dan tajam.
+[POST 2 — 3 ROOT LEAKS]
+- List exactly 3 numbered points (1, 2, 3) explaining concisely how this issue happens in daily operations.
 
-[POST 3 — PENYELESAIAN & PENUTUP TERKAWAL]
-- Berikan 1 prinsip penyelesaian digital yang praktikal (tanpa bahasa menjual).
-- Ikuti arahan parameter [MOD_CTA = ${activeMode}]:
-  * Jika [MOD_CTA = DISKUSI]: Tutup dengan satu soalan pendek yang sangat mudah dijawab (1–5 perkataan atau pilihan A/B) untuk memancing reply velocity tinggi daripada pemilik bisnes (tanpa sebut mana-mana jenama/link).
-  * Jika [MOD_CTA = RUJUKAN]: Tutup dengan arahan ringkas agar menyemak nombor WhatsApp dan laman web rasmi di pinned post profil ini sebagai rujukan (JANGAN tulis URL atau nombor telefon secara langsung dalam teks).
+[POST 3 — PRACTICAL PRINCIPLE & CONTROLLED CLOSING]
+- Share 1 practical digital workflow principle (without hard selling).
+- Follow [MOD_CTA = ${activeMode}]:
+  * If DISKUSI: End with 1 short, easy-to-answer question (1–5 word answer or A/B choice) to spark replies (no brand or link).
+  * If RUJUKAN: End by directing readers to check the pinned post on this profile for the official WhatsApp number and website (do NOT write URLs or phone numbers directly in the text).
 
-BATASAN KETAT:
-1. JANGAN sesekali menyebut identiti peribadi pemilik (owner) atau menjanjikan kalkulator/alat audit percuma.
-2. JANGAN guna ayat promosi terdesak seperti "Jom tempah sekarang" atau "Hubungi kami".
-3. Sertakan 1 Topic Tag Threads rasmi (1–3 kata tanpa #) dalam medan "topic" (contoh: "Bisnes Malaysia" atau "Automasi Bisnes").
-4. Keluarkan output terus dalam format JSON tanpa kata pengantar.
+STRICT RULES:
+1. NEVER mention the owner's personal identity.
+2. NEVER promise a free calculator or audit tool.
+3. NEVER use desperate sales lines like "Book now" or "Contact us today".
+4. Include 1 official Threads Topic Tag (1–3 English words without #) in "topic".
 
-Topik: ${topic.title}
-Sudut Pandang: ${topic.angle}
+Topic: ${topic.title}
+Angle: ${topic.angle}
 [MOD_CTA]: ${activeMode}
 
-Pulangkan JSON tepat: {"topic": "Topic Tag", "posts": ["post 1", "post 2", "post 3"]}`;
+Return exact JSON: {"topic": "Topic Tag", "posts": ["post 1", "post 2", "post 3"]}`;
       return await callGemini(geminiApiKey, prompt, fallbackTopic);
     } catch {
-      // Fallback ke template patuh aturan
+      // Fallback below
     }
   }
 
   const closing =
     activeMode === 'RUJUKAN'
-      ? 'Untuk rujukan pembinaan sistem custom, nombor WhatsApp dan laman web boleh disemak di pinned post profil ini.'
-      : 'Di bisnes anda sekarang, kerja manual mana yang paling kerap makan masa staf: rekod atau susulan WhatsApp?';
+      ? 'For custom system references, check the pinned post on this profile for the official WhatsApp number and website.'
+      : 'Which manual task eats up most of your team’s hours right now: data entry or WhatsApp follow-ups?';
 
   return {
     topicTag: fallbackTopic,
     posts: [
       trimPost(
-        `Ramai pemilik bisnes di Malaysia hilang 10–15 jam seminggu hanya kerana ${topic.title.toLowerCase()}.\n\nKos tersembunyinya membuatkan pelanggan beralih kepada pesaing yang lebih pantas.`
+        `Many Malaysian SMEs still lose 10–15 hours every week to manual ${topic.title.toLowerCase()}.\n\nThose hidden delays quietly push ready-to-buy customers straight to faster competitors.`
       ),
       trimPost(
-        `1. Respons lambat menyebabkan prospek terus mencari alternatif lain.\n2. Rekod manual mudah bertindih dan sukar diaudit.\n3. ${topic.angle.slice(0, 110)}`
+        `1. Slow replies cause warm leads to drop off.\n2. Manual logs create double-bookings and errors.\n3. Customer data stays trapped on staff phones instead of company systems.`
       ),
       trimPost(
-        `Prinsipnya jelas: automasi bisnes dan sistem booking berpusat membebaskan masa staf untuk kerja bernilai tinggi.\n\n${closing}`
+        `Centralizing bookings and business automation frees your team to focus on growth.\n\n${closing}`
       ),
     ],
   };

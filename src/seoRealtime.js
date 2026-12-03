@@ -6,15 +6,15 @@
  */
 
 const PILLAR_SEEDS = {
-  business_system: ['sistem booking', 'sistem klinik', 'automasi bisnes'],
-  corporate: ['laman web korporat', 'buat website syarikat', 'kos buat website'],
-  personal: ['laman web personal', 'website profesional malaysia'],
-  default: ['laman web custom', 'sistem perniagaan', 'sistem booking'],
+  business_system: ['booking system malaysia', 'clinic management system', 'business automation'],
+  corporate: ['corporate website malaysia', 'custom web development', 'website cost malaysia'],
+  personal: ['personal website malaysia', 'portfolio website design'],
+  default: ['custom website malaysia', 'business system', 'booking system'],
 };
 
 async function fetchGoogleSuggest(seed) {
   try {
-    const url = `https://suggestqueries.google.com/complete/search?client=firefox&hl=ms&gl=my&q=${encodeURIComponent(seed)}`;
+    const url = `https://suggestqueries.google.com/complete/search?client=firefox&hl=en&gl=my&q=${encodeURIComponent(seed)}`;
     const res = await fetch(url, { signal: AbortSignal.timeout(3500) });
     if (!res.ok) return [];
     const txt = await res.text();

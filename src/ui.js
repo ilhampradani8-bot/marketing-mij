@@ -211,12 +211,18 @@ export function renderAdminHTML() {
         <div>
           <label>Pilar</label>
           <select id="t-pillar">
-            <option value="business_system">Business System (mijdigital.my/kira)</option>
-            <option value="corporate">Corporate (mijdigital.my/semak)</option>
-            <option value="personal">Personal (mijdigital.my/skor)</option>
+            <option value="business_system">Business System (Custom)</option>
+            <option value="corporate">Corporate Branding (RM4,999)</option>
+            <option value="personal">Personal Branding (RM999)</option>
           </select>
         </div>
-        <div><label>Keyword CTA</label><input id="t-kw" value="KIRA" /></div>
+        <div>
+          <label>Mode CTA</label>
+          <select id="t-kw">
+            <option value="DISKUSI">DISKUSI (Soalan Pendek)</option>
+            <option value="RUJUKAN">RUJUKAN (mijdigital.my)</option>
+          </select>
+        </div>
       </div>
       <label>Judul Topik</label>
       <input id="t-title" placeholder="Bahaya Simpan Data Pelanggan di HP Staf" />
@@ -395,14 +401,13 @@ export function renderAdminHTML() {
     async function createTopic() {
       try {
         const pillar = document.getElementById('t-pillar').value;
-        const ctaMap = { business_system: 'mijdigital.my/kira', corporate: 'mijdigital.my/semak', personal: 'mijdigital.my/skor' };
         await api('/api/topics', {
           method: 'POST',
           body: JSON.stringify({
             pillar,
             title: document.getElementById('t-title').value,
             angle: document.getElementById('t-angle').value,
-            cta_path: ctaMap[pillar],
+            cta_path: 'mijdigital.my',
             cta_keyword: document.getElementById('t-kw').value,
           }),
         });

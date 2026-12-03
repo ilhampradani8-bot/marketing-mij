@@ -63,9 +63,9 @@ function addAuditLog(level, action, accountRole = '', detail = '') {
 
 function computeAutoSlotISO(dateStr, slotIndex, now = new Date()) {
   const windows = [
-    [9 * 60 + 15, 11 * 60 + 15],
-    [14 * 60, 16 * 60 + 15],
-    [18 * 60 + 45, 20 * 60 + 45],
+    [8 * 60 + 35, 11 * 60 + 45],
+    [13 * 60 + 30, 16 * 60 + 45],
+    [18 * 60 + 30, 21 * 60 + 15],
   ];
   const [minM, maxM] = windows[slotIndex % windows.length];
   const randM = minM + Math.floor(Math.random() * (maxM - minM + 1));

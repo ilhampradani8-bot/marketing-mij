@@ -75,7 +75,8 @@ async function runDailyGenerate(env) {
 
   let slotIdx = 0;
   for (const topic of topicsRes.results || []) {
-    const posts = await generateSecondTopicDraft(topic, geminiKey);
+    const modCta = topic.used_count % 2 === 0 ? 'DISKUSI' : 'RUJUKAN';
+    const posts = await generateSecondTopicDraft(topic, geminiKey, modCta);
     const check = validatePostContent({
       accountRole: 'second',
       channelId: CHANNELS.second.channelId,
@@ -467,7 +468,8 @@ export default {
       if (topicDraftMatch && request.method === 'POST') {
         const topic = await db.prepare('SELECT * FROM topics WHERE id = ?').bind(Number(topicDraftMatch[1])).first();
         if (!topic) return json({ error: 'Topik tidak ditemukan' }, 404);
-        const posts = await generateSecondTopicDraft(topic, env.GEMINI_API_KEY || '');
+        const modCta = topic.used_count % 2 === 0 ? 'DISKUSI' : 'RUJUKAN';
+        const posts = await generateSecondTopicDraft(topic, env.GEMINI_API_KEY || '', modCta);
         const ins = await db
           .prepare('INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, status) VALUES (?, ?, ?, ?, ?, ?)')
           .bind('second', CHANNELS.second.channelId, 'topic', topic.id, JSON.stringify(posts), 'DRAFT')

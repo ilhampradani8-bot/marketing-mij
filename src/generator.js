@@ -1,11 +1,11 @@
 import { getRealtimeSEOContext } from './seoRealtime.js';
 
-const MAX_SEGMENT_CHARS = 280;
+const MAX_SINGLE_POST_CHARS = 480;
 
 function trimPost(text) {
   const clean = String(text || '').trim();
-  if (clean.length <= MAX_SEGMENT_CHARS) return clean;
-  return clean.slice(0, MAX_SEGMENT_CHARS - 3).trim() + '...';
+  if (clean.length <= MAX_SINGLE_POST_CHARS) return clean;
+  return clean.slice(0, MAX_SINGLE_POST_CHARS - 3).trim() + '...';
 }
 
 function cleanTopicTag(tag, fallback) {
@@ -34,22 +34,28 @@ async function callGeminiRaw(apiKey, prompt) {
   return JSON.parse(rawText);
 }
 
-async function callGemini(apiKey, prompt, fallbackTopic) {
+async function callGeminiSingle(apiKey, prompt, fallbackTopic) {
   const parsed = await callGeminiRaw(apiKey, prompt);
-  if (Array.isArray(parsed.posts) && parsed.posts.length === 3) {
+  const singleText =
+    typeof parsed.post === 'string' && parsed.post.trim()
+      ? parsed.post
+      : Array.isArray(parsed.posts) && parsed.posts[0]
+        ? parsed.posts[0]
+        : '';
+  if (singleText.trim()) {
     return {
-      posts: parsed.posts.map(trimPost),
+      posts: [trimPost(singleText)],
       topicTag: cleanTopicTag(parsed.topic, fallbackTopic),
     };
   }
-  throw new Error('Invalid Gemini JSON format (must have 3 posts)');
+  throw new Error('Invalid Gemini JSON format (expected single post)');
 }
 
 /**
- * STAGE 1: AI plans daily titles and themes before writing posts,
+ * STAGE 1: AI plans daily titles and themes (default 3/day) before writing posts,
  * avoiding repeats from recent posts and using real-time Malaysia SEO keywords.
  */
-export async function planDailyThemes({ recentTitles = [], seoContext = {}, count = 2, fallbackTopics = [] }, geminiApiKey = '') {
+export async function planDailyThemes({ recentTitles = [], seoContext = {}, count = 3, fallbackTopics = [] }, geminiApiKey = '') {
   const kws = (seoContext.keywords || []).slice(0, 8).join(', ') || 'booking system, business automation, custom website';
   const trends = (seoContext.trendsMY || []).slice(0, 5).map((t) => t.title).join(', ') || '-';
   const historyText = recentTitles.length > 0 ? recentTitles.slice(0, 20).map((t, i) => `${i + 1}. ${t}`).join('\n') : 'No previous posts yet.';
@@ -57,7 +63,7 @@ export async function planDailyThemes({ recentTitles = [], seoContext = {}, coun
   if (geminiApiKey) {
     try {
       const prompt = `You are the Lead Content Strategist for "Nota Bisnes" (@notabisnes_mij) targeting Malaysian business owners.
-TASK: Plan exactly ${count} fresh DAILY TITLES & THEMES in English before generating Threads posts.
+TASK: Plan exactly ${count} fresh DAILY TITLES & THEMES in English before generating single Threads posts.
 
 MANDATORY CONSIDERATIONS:
 1. AVOID REPETITION: Do not repeat or closely mirror any title/angle from the existing posts list below.
@@ -97,7 +103,7 @@ Return exact JSON:
 
 /**
  * Main Account (@mijdigital.my) — Official Copywriter & Brand Strategist for MIJ Digital ENT.
- * 100% English, authoritative, max 280 chars per post, no Post 1 CTA/URL, Post 3 points to pinned profile.
+ * 100% English, SINGLE post (not a multi-part thread), authoritative, max 480 chars, Post closes to pinned profile.
  */
 export async function generateMainProjectDraft(project, geminiApiKey = '') {
   const fallbackTopic = 'Business Systems';
@@ -116,27 +122,19 @@ export async function generateMainProjectDraft(project, geminiApiKey = '') {
 ACCOUNT IDENTITY & POSITIONING:
 - Account: @mijdigital.my (Official Brand Authority).
 - Positioning: Modern tech agency building systems from scratch (custom code / AI-assisted engineering) without bloated WordPress templates.
-- Core Offerings:
-  1. Personal Branding Website (RM999) - 3–7 days.
-  2. Corporate Branding Website (RM4,999) - 7–14 days.
-  3. Custom Business System (Custom pricing) - booking, CRM, POS, clinic, property, or rental systems.
-  *Includes 1-year free maintenance and 50/50 milestone payment.
+- Core Offerings: Personal Branding Website (RM999), Corporate Branding Website (RM4,999), Custom Business System (Custom pricing) — 1-year free maintenance, 50/50 payment.
 
-LANGUAGE & HUMAN SEO:
-- Write 100% in clean, authoritative, consultative Business English.
-- Naturally weave in 1–2 real-time Malaysia SEO keywords where relevant: [${realtimeKwText}] (never sound robotic).
-- No slang, no hashtags, max 1-2 professional emojis if needed.
-
-VIRAL THREADS STRUCTURE (STRICT):
-Write exactly 3 short posts (MAX 280 CHARACTERS EACH):
-- Post 1 (Scroll-Stopper Hook, NO URL & NO CTA): Open with a sharp industry contrast or operational reality based on this project's problem. NEVER write "Read more", "Keep reading", or any CTA.
-- Post 2 (Technical Proof): Briefly explain how MIJ Digital's custom code solved this project for higher speed, security, and scalability over templates.
-- Post 3 (Pinned Profile Reference): Close authoritatively directing readers to check the pinned post on this profile for the official WhatsApp number and website.
+TASK:
+Write 1 SINGLE standalone Threads post (NOT a multi-post thread, MAX 460 CHARACTERS total) in clean, authoritative Business English:
+- Line 1–2: Sharp operational problem + how MIJ Digital's custom code solved ${project.name} (${project.solution_summary}) with real impact (${project.result_metric || 'faster, structured operations'}).
+- Naturally weave in 1–2 Malaysia SEO keywords: [${realtimeKwText}].
+- Closing line: Direct readers to check the pinned post on this profile for package details, our official WhatsApp number, and website.
 
 STRICT RULES:
-1. NEVER mention the owner's personal identity or academic background.
-2. NEVER promise a free calculator or automated audit tool.
-3. NEVER include URLs or phone numbers directly in the text; refer readers to the pinned post on this profile in Post 3.
+1. 1 SINGLE POST ONLY (no thread numbering, no "Read more").
+2. NEVER mention the owner's personal identity or promise free calculators.
+3. NEVER put URLs or phone numbers directly in the text — point to the pinned post on this profile.
+4. Zero hashtags, max 1-2 professional emojis if needed.
 
 Project Data:
 - Project Name: ${project.name}
@@ -145,8 +143,8 @@ Project Data:
 - Solution Built: ${project.solution_summary}
 - Impact: ${project.result_metric || 'Faster, structured operations'}
 
-Return exact JSON: {"topic": "1-3 word English Threads Topic Tag without #", "posts": ["post 1", "post 2", "post 3"]}`;
-      return await callGemini(geminiApiKey, prompt, fallbackTopic);
+Return exact JSON: {"topic": "1-3 word English Threads Topic Tag without #", "post": "single post text"}`;
+      return await callGeminiSingle(geminiApiKey, prompt, fallbackTopic);
     } catch {
       // Fallback below
     }
@@ -156,13 +154,7 @@ Return exact JSON: {"topic": "1-3 word English Threads Topic Tag without #", "po
     topicTag: fallbackTopic,
     posts: [
       trimPost(
-        `Slow websites and manual workflows quietly cost ${project.client_type} businesses their best clients. Relying on fragmented tools leads directly to operational bottlenecks.`
-      ),
-      trimPost(
-        `For ${project.name}, we engineered a custom code system from scratch: ${project.solution_summary}. Zero bloated templates, faster performance, and backed by 1-year maintenance.`
-      ),
-      trimPost(
-        `Digital infrastructure should match your growth. Check the pinned post on this profile for package details, our official WhatsApp number, and website.`
+        `Manual workflows quietly cost ${project.client_type} businesses their best clients.\n\nFor ${project.name}, we built a custom code system from scratch: ${project.solution_summary}. Faster, secure, and backed by 1-year maintenance.\n\nCheck the pinned post on this profile for package details, our official WhatsApp number, and website.`
       ),
     ],
   };
@@ -170,7 +162,7 @@ Return exact JSON: {"topic": "1-3 word English Threads Topic Tag without #", "po
 
 /**
  * Second Account (@notabisnis_mij) — Chief Editor of "Nota Bisnes".
- * 100% English, max 280 chars per post, no Post 1 CTA, Post 3 uses DISKUSI or pinned-profile RUJUKAN.
+ * 100% English, SINGLE post (not a 3-part thread), max 480 chars, DISKUSI or pinned-profile RUJUKAN.
  */
 export async function generateSecondTopicDraft(topic, geminiApiKey = '', modCta = 'DISKUSI') {
   const activeMode = modCta === 'RUJUKAN' ? 'RUJUKAN' : 'DISKUSI';
@@ -184,44 +176,25 @@ export async function generateSecondTopicDraft(topic, geminiApiKey = '', modCta 
     try {
       const prompt = `You are the Chief Editor for "Nota Bisnes" (@notabisnes_mij), an independent business operations & digital strategy account on Threads for Malaysian business owners.
 
-IDENTITY & AUDIENCE:
-- Audience: Clinic owners, property agents, car rental operators, service agencies, and SME founders in Malaysia.
-- Role: Business operations analyst (not a pushy salesperson), exposing hidden time and revenue leaks caused by manual workflows.
-
-LANGUAGE & HUMAN SEO:
-- Write 100% in clean, crisp, modern Business English (newsletter style).
-- Naturally include 1–2 real-time Malaysia SEO keywords where relevant: [${realtimeKwText}] without keyword stuffing.
-- Address the reader as "you" or "business owners".
-- 100% text-only, short paragraphs, zero hashtags, and no slang.
-
-THREAD STRUCTURE (STRICT):
-Generate exactly 3 posts (MAX 280 CHARACTERS EACH):
-
-[POST 1 — SCROLL-STOPPER HOOK & IMPACT (NO CTA)]
-- Line 1: A sharp contrast or time/cost loss hook about a manual habit Malaysian SMEs still keep.
-- Line 2: Direct impact on lost hours, missed leads, or hidden costs. NEVER write "Read on", "Keep reading", or any CTA.
-
-[POST 2 — 3 ROOT LEAKS]
-- List exactly 3 numbered points (1, 2, 3) explaining concisely how this issue happens in daily operations.
-
-[POST 3 — PRACTICAL PRINCIPLE & CONTROLLED CLOSING]
-- Share 1 practical digital workflow principle (without hard selling).
-- Follow [MOD_CTA = ${activeMode}]:
+TASK:
+Write 1 SINGLE standalone Threads post (NOT a multi-post thread, MAX 460 CHARACTERS total) in clean, crisp Business English:
+- Hook: A sharp time/cost leak about manual workflows for Malaysian SMEs (clinics, property agents, car rentals, service agencies).
+- Insight: 2–3 concise bullet/numbered takeaways or 1 practical digital workflow fix, naturally weaving in 1–2 Malaysia SEO keywords: [${realtimeKwText}].
+- Closing ([MOD_CTA = ${activeMode}]):
   * If DISKUSI: End with 1 short, easy-to-answer question (1–5 word answer or A/B choice) to spark replies (no brand or link).
-  * If RUJUKAN: End by directing readers to check the pinned post on this profile for the official WhatsApp number and website (do NOT write URLs or phone numbers directly in the text).
+  * If RUJUKAN: End by directing readers to check the pinned post on this profile for the official WhatsApp number and website (do NOT write URLs or phone numbers in the text).
 
 STRICT RULES:
-1. NEVER mention the owner's personal identity.
-2. NEVER promise a free calculator or audit tool.
-3. NEVER use desperate sales lines like "Book now" or "Contact us today".
+1. 1 SINGLE POST ONLY (no "Read more", no multi-post thread).
+2. NEVER mention the owner's personal identity or promise free calculators.
+3. Zero hashtags, no slang, no desperate sales phrases.
 4. Include 1 official Threads Topic Tag (1–3 English words without #) in "topic".
 
 Topic: ${topic.title}
 Angle: ${topic.angle}
-[MOD_CTA]: ${activeMode}
 
-Return exact JSON: {"topic": "Topic Tag", "posts": ["post 1", "post 2", "post 3"]}`;
-      return await callGemini(geminiApiKey, prompt, fallbackTopic);
+Return exact JSON: {"topic": "Topic Tag", "post": "single post text"}`;
+      return await callGeminiSingle(geminiApiKey, prompt, fallbackTopic);
     } catch {
       // Fallback below
     }
@@ -229,20 +202,14 @@ Return exact JSON: {"topic": "Topic Tag", "posts": ["post 1", "post 2", "post 3"
 
   const closing =
     activeMode === 'RUJUKAN'
-      ? 'For custom system references, check the pinned post on this profile for the official WhatsApp number and website.'
+      ? 'Check the pinned post on this profile for our official WhatsApp number and website.'
       : 'Which manual task eats up most of your team’s hours right now: data entry or WhatsApp follow-ups?';
 
   return {
     topicTag: fallbackTopic,
     posts: [
       trimPost(
-        `Many Malaysian SMEs still lose 10–15 hours every week to manual ${topic.title.toLowerCase()}.\n\nThose hidden delays quietly push ready-to-buy customers straight to faster competitors.`
-      ),
-      trimPost(
-        `1. Slow replies cause warm leads to drop off.\n2. Manual logs create double-bookings and errors.\n3. Customer data stays trapped on staff phones instead of company systems.`
-      ),
-      trimPost(
-        `Centralizing bookings and business automation frees your team to focus on growth.\n\n${closing}`
+        `Many Malaysian SMEs still lose 10–15 hours weekly to manual ${topic.title.toLowerCase()}.\n\nSlow replies drop warm leads, manual logs cause errors, and customer data stays trapped on staff phones.\n\n${closing}`
       ),
     ],
   };

@@ -101,12 +101,12 @@ async function runDailyGenerate() {
   const recentTitles = [...new Set([...recentPlans, ...recentQueuePosts])];
 
   const fallbackTopics = db
-    .prepare('SELECT * FROM topics WHERE is_active = 1 ORDER BY used_count ASC, id ASC LIMIT 2')
+    .prepare('SELECT * FROM topics WHERE is_active = 1 ORDER BY used_count ASC, id ASC LIMIT 3')
     .all();
 
   const seoContext = await getRealtimeSEOContext('business_system').catch(() => ({ keywords: [], trendsMY: [] }));
   const dailyPlans = await planDailyThemes(
-    { recentTitles, seoContext, count: 2, fallbackTopics },
+    { recentTitles, seoContext, count: 3, fallbackTopics },
     GEMINI_API_KEY
   );
 
@@ -426,6 +426,44 @@ const server = http.createServer(async (req, res) => {
       const q = url.searchParams.get('q');
       const seo = await getRealtimeSEOContext(pillar, q ? [q] : null);
       return sendJson(res, { ok: true, pillar, ...seo });
+    }
+
+    if (pathname === '/api/calendar' && req.method === 'GET') {
+      const month = url.searchParams.get('month') || getMYTParts().dateStr.slice(0, 7);
+      const rows = db
+        .prepare(`
+          SELECT q.id, q.account_role, q.source_type, q.posts_json, q.topic_tag, q.status,
+                 q.scheduled_for, q.published_at, q.created_at,
+                 dp.planned_title, p.name AS project_name
+          FROM queue q
+          LEFT JOIN daily_plans dp ON dp.queue_id = q.id
+          LEFT JOIN projects p ON q.source_type = 'project' AND q.source_id = p.id
+          ORDER BY COALESCE(q.published_at, q.scheduled_for, q.created_at) ASC
+        `)
+        .all();
+
+      const items = [];
+      for (const r of rows) {
+        const refIso = r.published_at || r.scheduled_for || r.created_at;
+        const refDate = new Date(refIso.endsWith('Z') || refIso.includes('+') ? refIso : refIso + 'Z');
+        if (Number.isNaN(refDate.getTime())) continue;
+        const myt = getMYTParts(refDate);
+        if (!myt.dateStr.startsWith(month)) continue;
+        let preview = '';
+        try {
+          preview = JSON.parse(r.posts_json || '[]')[0] || '';
+        } catch {}
+        items.push({
+          id: r.id,
+          date: myt.dateStr,
+          time: myt.isoMYT.slice(11, 16),
+          account_role: r.account_role,
+          status: r.status,
+          title: r.planned_title || r.project_name || preview.slice(0, 48),
+          topic_tag: r.topic_tag,
+        });
+      }
+      return sendJson(res, { month, items });
     }
 
     if (pathname === '/api/plans' && req.method === 'GET') {

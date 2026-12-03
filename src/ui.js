@@ -64,6 +64,26 @@ export function renderAdminHTML() {
     .log-clickable:hover { background: var(--surface-2); }
     .log-error { border-left: 3px solid var(--danger); }
 
+    /* Monthly Calendar */
+    .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+    .cal-head { text-align: center; font-size: 0.76rem; font-weight: 700; color: var(--muted); padding: 4px 0; }
+    .cal-cell {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+      min-height: 98px; padding: 6px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .cal-cell.empty { background: transparent; border-color: transparent; }
+    .cal-cell.today { border-color: var(--primary); }
+    .cal-day { font-size: 0.78rem; font-weight: 700; color: var(--muted); }
+    .cal-cell.today .cal-day { color: var(--primary); }
+    .cal-item {
+      font-size: 0.72rem; padding: 3px 5px; border-radius: 4px; cursor: pointer;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      background: var(--surface-2); border-left: 3px solid var(--primary);
+    }
+    .cal-item.second { border-left-color: #7c3aed; }
+    .cal-item.PUBLISHED { border-left-color: var(--success); }
+    .cal-item.FAILED { border-left-color: var(--danger); }
+
     .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
     .nav-btn {
       background: var(--surface); color: var(--muted); border: 1px solid var(--border);
@@ -143,6 +163,7 @@ export function renderAdminHTML() {
         <button class="secondary burger-btn" onclick="toggleSidebar()">×</button>
       </div>
       <button class="nav-btn active" data-tab="projects" onclick="switchTab('projects')">Project</button>
+      <button class="nav-btn" data-tab="jadwal" onclick="switchTab('jadwal')">Jadwal</button>
       <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Log</button>
     </aside>
 
@@ -167,10 +188,12 @@ export function renderAdminHTML() {
 
       <div id="top-tabs" class="tabs">
         <button class="nav-btn active" data-tab="projects" onclick="switchTab('projects')">Project</button>
+        <button class="nav-btn" data-tab="jadwal" onclick="switchTab('jadwal')">Jadwal</button>
         <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Log</button>
       </div>
 
       <div id="tab-projects"></div>
+      <div id="tab-jadwal" class="hidden"></div>
       <div id="tab-logs" class="hidden"></div>
     </div>
   </div>
@@ -317,7 +340,7 @@ export function renderAdminHTML() {
     }
 
     function switchTab(name) {
-      ['projects', 'logs'].forEach(t => {
+      ['projects', 'jadwal', 'logs'].forEach(t => {
         document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
       });
       document.querySelectorAll('.nav-btn').forEach(b => {
@@ -346,7 +369,7 @@ export function renderAdminHTML() {
           </div>
         \`).join('');
 
-        await Promise.all([loadPushedProjects(), loadLogs()]);
+        await Promise.all([loadPushedProjects(), loadCalendar(), loadLogs()]);
       } catch (e) {
         if (e.message !== 'Unauthorized') toast(e.message);
       }
@@ -441,6 +464,53 @@ export function renderAdminHTML() {
           (item.error_message ? '<div style="color:#fca5a5;font-size:0.8rem">Error: ' + item.error_message + '</div>' : '');
         openModal('modal-post-view');
       } catch (e) { toast(e.message); }
+    }
+
+    let calYear = new Date().getFullYear();
+    let calMonth = new Date().getMonth();
+
+    function shiftMonth(delta) {
+      calMonth += delta;
+      if (calMonth < 0) { calMonth = 11; calYear--; }
+      if (calMonth > 11) { calMonth = 0; calYear++; }
+      loadCalendar();
+    }
+
+    async function loadCalendar() {
+      const ym = calYear + '-' + String(calMonth + 1).padStart(2, '0');
+      const data = await api('/api/calendar?month=' + ym);
+      const byDate = {};
+      for (const it of (data.items || [])) {
+        if (!byDate[it.date]) byDate[it.date] = [];
+        byDate[it.date].push(it);
+      }
+
+      const monthNames = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+      const firstDay = new Date(calYear, calMonth, 1).getDay();
+      const offset = (firstDay + 6) % 7; // Senin=0 .. Minggu=6
+      const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+      const todayStr = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+
+      let cells = '';
+      for (let i = 0; i < offset; i++) cells += '<div class="cal-cell empty"></div>';
+      for (let d = 1; d <= daysInMonth; d++) {
+        const ds = ym + '-' + String(d).padStart(2, '0');
+        const list = byDate[ds] || [];
+        const isToday = ds === todayStr ? 'today' : '';
+        cells += '<div class="cal-cell ' + isToday + '"><div class="cal-day">' + d + '</div>' +
+          list.map(x => {
+            const safeTitle = String(x.title || '').replace(/</g, '&lt;');
+            return '<div class="cal-item ' + x.account_role + ' ' + x.status + '" onclick="openPostView(' + x.id + ')" title="' + x.time + ' MYT • ' + safeTitle + '"><b>' + x.time + '</b> ' + safeTitle + '</div>';
+          }).join('') + '</div>';
+      }
+
+      const dayHeaders = ['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(h => '<div class="cal-head">' + h + '</div>').join('');
+      document.getElementById('tab-jadwal').innerHTML =
+        '<div class="card toolbar">' +
+          '<b>Kalender Jadwal — ' + monthNames[calMonth] + ' ' + calYear + '</b>' +
+          '<div class="actions"><button class="secondary" onclick="shiftMonth(-1)">&lt;</button><button class="secondary" onclick="shiftMonth(1)">&gt;</button></div>' +
+        '</div>' +
+        '<div class="cal-grid">' + dayHeaders + cells + '</div>';
     }
 
     async function loadLogs() {

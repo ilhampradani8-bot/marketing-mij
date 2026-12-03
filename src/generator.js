@@ -130,14 +130,14 @@ GAYA BAHASA & SEO MANUSIAWI:
 
 FORMULA VIRAL THREADS & STRUKTUR (WAJIB PATUH):
 Tulis tepat 3 bahagian pendek (MAKSIMUM 280 AKSARA setiap bahagian):
-- Post 1 (Scroll-Stopper Hook, TANPA URL): Mulakan baris pertama dengan kontras tajam atau realitas kos/kelajuan industri yang menghentikan scroll berdasarkan masalah projek ini, dan akhiri dengan open-loop supaya pembaca sambung ke Post 2.
+- Post 1 (Scroll-Stopper Hook, TANPA URL & TANPA CTA): Mulakan baris pertama dengan kontras tajam atau realitas kos/kelajuan industri yang menghentikan scroll berdasarkan masalah projek ini. JANGAN tulis ayat ajakan seperti "Teruskan membaca" atau "Baca seterusnya".
 - Post 2 (Bukti Teknikal): Penjelasan ringkas bagaimana pendekatan custom code MIJ Digital menyelesaikan projek ini dengan lebih selamat, laju, dan kalis masa depan berbanding template biasa.
-- Post 3 (Soft-CTA): Ajakan profesional untuk menyemak butiran pakej dan portofolio di mijdigital.my.
+- Post 3 (Arahan ke Pinned Profile): Tutup dengan kenyataan ringkas dan berwibawa yang mengarahkan pembaca menyemak butiran lanjut, nombor WhatsApp rasmi, dan laman web di pinned post profil ini.
 
 BATASAN KETAT:
 1. JANGAN sesekali menyebut identiti peribadi pemilik (owner) atau latar belakang akademiknya.
 2. JANGAN menjanjikan kalkulator percuma atau alat audit automatik.
-3. JANGAN letakkan pautan (URL) pada Post 1. Letakkan "mijdigital.my" hanya pada Post 3.
+3. JANGAN letakkan pautan (URL) atau nombor telefon terus dalam teks. Arahkan hanya ke pinned post profil ini pada Post 3.
 4. Tiada hashtag dan maksimum 1-2 emoji profesional jika perlu.
 5. Sertakan 1 Topic Tag Threads rasmi (1–3 kata tanpa #) dalam medan "topic" (contoh: "Laman Web Custom" atau "Sistem Perniagaan").
 
@@ -165,7 +165,7 @@ Pulangkan JSON tepat tanpa kata pengantar: {"topic": "Topic Tag", "posts": ["pos
         `Untuk ${project.name}, kami membina laman web custom & sistem perniagaan dari sifar: ${project.solution_summary}. Tanpa template berat, lebih selamat, laju, dan jaminan maintenance 1 tahun.`
       ),
       trimPost(
-        `Standard digital hari ini menuntut kelajuan dan kebolehpercayaan. Semak butiran pakej dan portofolio rasmi kami di mijdigital.my.`
+        `Standard digital hari ini menuntut kelajuan dan kebolehpercayaan. Butiran pakej, portofolio, nombor WhatsApp rasmi, dan laman web kami boleh disemak di pinned post profil ini.`
       ),
     ],
   };
@@ -202,9 +202,9 @@ GAYA BAHASA & SEO MANUSIAWI:
 FORMULA VIRAL & POLA STRUKTUR UTAS (WAJIB PATUH):
 Hasilkan tepat 3 bahagian (Post 1, Post 2, Post 3) dengan panjang MAKSIMUM 280 AKSARA setiap bahagian:
 
-[POST 1 — SCROLL-STOPPER HOOK & KESAN]
+[POST 1 — SCROLL-STOPPER HOOK & KESAN (TANPA CTA)]
 - Baris 1: Buka dengan kontras tajam atau angka kerugian masa/kos yang menghentikan scroll mengenai satu tabiat operasi manual pemilik bisnes di Malaysia.
-- Baris 2: Nyatakan kesan terus kepada kerugian masa, pelanggan lari, atau kos tersembunyi, lalu akhiri dengan open-loop ajakan baca sambungan.
+- Baris 2: Nyatakan kesan terus kepada kerugian masa, pelanggan lari, atau kos tersembunyi. DILARANG menulis ayat ajakan seperti "Teruskan membaca", "Baca sambungan", atau "Klik sini".
 
 [POST 2 — 3 PUNCA KEBOCORAN]
 - Senaraikan tepat 3 poin bernombor (1, 2, 3) yang menjelaskan bagaimana masalah di Post 1 berlaku dalam operasi harian secara ringkas dan tajam.
@@ -213,7 +213,7 @@ Hasilkan tepat 3 bahagian (Post 1, Post 2, Post 3) dengan panjang MAKSIMUM 280 A
 - Berikan 1 prinsip penyelesaian digital yang praktikal (tanpa bahasa menjual).
 - Ikuti arahan parameter [MOD_CTA = ${activeMode}]:
   * Jika [MOD_CTA = DISKUSI]: Tutup dengan satu soalan pendek yang sangat mudah dijawab (1–5 perkataan atau pilihan A/B) untuk memancing reply velocity tinggi daripada pemilik bisnes (tanpa sebut mana-mana jenama/link).
-  * Jika [MOD_CTA = RUJUKAN]: Tutup dengan cadangan objektif untuk menyemak pembinaan sistem custom di mijdigital.my sebagai rujukan.
+  * Jika [MOD_CTA = RUJUKAN]: Tutup dengan arahan ringkas agar menyemak nombor WhatsApp dan laman web rasmi di pinned post profil ini sebagai rujukan (JANGAN tulis URL atau nombor telefon secara langsung dalam teks).
 
 BATASAN KETAT:
 1. JANGAN sesekali menyebut identiti peribadi pemilik (owner) atau menjanjikan kalkulator/alat audit percuma.
@@ -234,14 +234,14 @@ Pulangkan JSON tepat: {"topic": "Topic Tag", "posts": ["post 1", "post 2", "post
 
   const closing =
     activeMode === 'RUJUKAN'
-      ? 'Sebagai rujukan pembinaan sistem custom yang tersusun, anda boleh meneliti struktur penyelesaian di mijdigital.my.'
+      ? 'Untuk rujukan pembinaan sistem custom, nombor WhatsApp dan laman web boleh disemak di pinned post profil ini.'
       : 'Di bisnes anda sekarang, kerja manual mana yang paling kerap makan masa staf: rekod atau susulan WhatsApp?';
 
   return {
     topicTag: fallbackTopic,
     posts: [
       trimPost(
-        `Ramai pemilik bisnes di Malaysia hilang 10–15 jam seminggu hanya kerana ${topic.title.toLowerCase()}.\n\nNampak biasa, tetapi kos tersembunyinya membuatkan pelanggan lari ke pesaing yang lebih pantas. 👇`
+        `Ramai pemilik bisnes di Malaysia hilang 10–15 jam seminggu hanya kerana ${topic.title.toLowerCase()}.\n\nKos tersembunyinya membuatkan pelanggan beralih kepada pesaing yang lebih pantas.`
       ),
       trimPost(
         `1. Respons lambat menyebabkan prospek terus mencari alternatif lain.\n2. Rekod manual mudah bertindih dan sukar diaudit.\n3. ${topic.angle.slice(0, 110)}`

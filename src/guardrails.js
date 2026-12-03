@@ -9,12 +9,12 @@ export function validatePostContent({ accountRole, channelId, posts, mediaUrl })
   const cfg = CHANNELS[accountRole];
 
   if (!cfg) {
-    errors.push(`Account role '${accountRole}' tidak valid (harus 'main' atau 'second').`);
+    errors.push(`Account role '${accountRole}' tidak valid.`);
     return { ok: false, errors };
   }
 
   if (channelId !== cfg.channelId || !ALLOWED_CHANNEL_IDS.has(channelId)) {
-    errors.push(`Channel ID '${channelId}' ditolak oleh whitelist 2 akun Threads.`);
+    errors.push(`Channel ID '${channelId}' ditolak oleh whitelist 3 akun Threads.`);
   }
 
   if (!Array.isArray(posts) || posts.length === 0) {
@@ -96,18 +96,17 @@ export function checkPublishEligibility(db, item, now = new Date()) {
     }
   }
 
-  // Cek cross-account gap
-  const otherRole = item.account_role === 'main' ? 'second' : 'main';
+  // Cek cross-account gap antar semua akun aktif
   const lastOther = db
-    .prepare(`SELECT published_at FROM queue WHERE account_role = ? AND status = 'PUBLISHED' ORDER BY published_at DESC LIMIT 1`)
-    .get(otherRole);
+    .prepare(`SELECT account_role, published_at FROM queue WHERE account_role != ? AND status = 'PUBLISHED' ORDER BY published_at DESC LIMIT 1`)
+    .get(item.account_role);
 
   if (lastOther?.published_at) {
     const diffCross = (now.getTime() - Date.parse(lastOther.published_at)) / 60000;
     if (diffCross < RULES.MIN_CROSS_ACCOUNT_GAP_MINUTES) {
       return {
         eligible: false,
-        reason: `Isolasi antar akun: baru ${Math.floor(diffCross)} menit dari post ${otherRole} (min ${RULES.MIN_CROSS_ACCOUNT_GAP_MINUTES} menit)`,
+        reason: `Isolasi antar akun: baru ${Math.floor(diffCross)} menit dari post ${lastOther.account_role} (min ${RULES.MIN_CROSS_ACCOUNT_GAP_MINUTES} menit)`,
       };
     }
   }

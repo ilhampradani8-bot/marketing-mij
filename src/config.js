@@ -17,8 +17,18 @@ export const CHANNELS = {
   second: {
     role: 'second',
     handle: '@notabisnis_mij',
-    name: 'Nota Bisnes MY (Second - Promo & Edukasi)',
+    name: 'Nota Bisnes MY (Second - Bisnis & Operasi)',
     channelId: '6b11518a8541f09ecb2e6038',
+    allowedDaysMYT: [0, 1, 2, 3, 4, 5, 6], // Setiap hari
+    maxPerDay: 2,
+    allowMedia: false,
+    requireMediaRecommended: false,
+  },
+  design: {
+    role: 'design',
+    handle: '@chainasiaconnect.co.id',
+    name: 'ChainAsia Connect (Second - Website Design)',
+    channelId: '6b1198338541f09ecb3249c4',
     allowedDaysMYT: [0, 1, 2, 3, 4, 5, 6], // Setiap hari
     maxPerDay: 2,
     allowMedia: false,
@@ -29,6 +39,7 @@ export const CHANNELS = {
 export const ALLOWED_CHANNEL_IDS = new Set([
   CHANNELS.main.channelId,
   CHANNELS.second.channelId,
+  CHANNELS.design.channelId,
 ]);
 
 export const RULES = {

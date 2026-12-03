@@ -57,6 +57,7 @@ export function renderAdminHTML() {
     }
     .badge-main { background: #1d4ed8; color: #fff; }
     .badge-second { background: #7c3aed; color: #fff; }
+    .badge-design { background: #0d9488; color: #fff; }
     .badge-PUBLISHED { background: #059669; color: #fff; }
     .badge-SENT { background: #059669; color: #fff; }
     .badge-SENDING { background: #d97706; color: #fff; }
@@ -83,6 +84,7 @@ export function renderAdminHTML() {
       background: var(--surface-2); border-left: 3px solid var(--primary);
     }
     .cal-item.second { border-left-color: #7c3aed; }
+    .cal-item.design { border-left-color: #0d9488; }
     .cal-item.PUBLISHED { border-left-color: var(--success); }
     .cal-item.FAILED { border-left-color: var(--danger); }
 
@@ -359,7 +361,7 @@ export function renderAdminHTML() {
         document.getElementById('login-view').classList.add('hidden');
         document.getElementById('app-view').classList.remove('hidden');
         applyNavMode(localStorage.getItem(MODE_KEY) || 'tab');
-        document.getElementById('myt-clock').textContent = status.mytNow + ' • Mesin UTM 24/7 Otomatis';
+        document.getElementById('myt-clock').textContent = status.mytNow + ' • Mesin UTM 24/7 (3 Akun Threads)';
 
         document.getElementById('stats-grid').innerHTML = status.accounts.map(a => \`
           <div class="card">
@@ -453,8 +455,9 @@ export function renderAdminHTML() {
         const data = await api('/api/queue/' + queueId);
         const item = data.item;
         const posts = JSON.parse(item.posts_json || '[]');
+        const handleMap = { main: '@mijdigital.my', second: '@notabisnis_mij', design: '@chainasiaconnect.co.id' };
         document.getElementById('pv-title').textContent =
-          (item.account_role === 'main' ? '@mijdigital.my' : '@notabisnis_mij') + ' • #' + item.id;
+          (handleMap[item.account_role] || item.account_role) + ' • #' + item.id;
         document.getElementById('pv-meta').textContent =
           'Status: ' + item.status +
           (item.topic_tag ? ' • Topic: ' + item.topic_tag : '') +

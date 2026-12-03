@@ -49,14 +49,18 @@ async function callGeminiThread(apiKey, prompt, fallbackTopic) {
  * STAGE 1: AI plans daily titles and themes (2/day) before writing threads,
  * avoiding repeats from recent posts and using real-time Malaysia SEO keywords.
  */
-export async function planDailyThemes({ recentTitles = [], seoContext = {}, count = 2, fallbackTopics = [] }, geminiApiKey = '') {
-  const kws = (seoContext.keywords || []).slice(0, 8).join(', ') || 'booking system, business automation, custom website';
+export async function planDailyThemes({ recentTitles = [], seoContext = {}, count = 2, fallbackTopics = [], focusArea = 'business' }, geminiApiKey = '') {
+  const isDesign = focusArea === 'design';
+  const kws = (seoContext.keywords || []).slice(0, 8).join(', ') || (isDesign ? 'web design malaysia, ui ux design, custom website' : 'booking system, business automation, custom website');
   const trends = (seoContext.trendsMY || []).slice(0, 5).map((t) => t.title).join(', ') || '-';
   const historyText = recentTitles.length > 0 ? recentTitles.slice(0, 20).map((t, i) => `${i + 1}. ${t}`).join('\n') : 'No previous posts yet.';
 
   if (geminiApiKey) {
     try {
-      const prompt = `You are the Lead Content Strategist for "Nota Bisnes" (@notabisnes_mij) targeting Malaysian business owners.
+      const roleDesc = isDesign
+        ? '"ChainAsia Connect" (@chainasiaconnect.co.id) focusing strictly on WEBSITE DESIGN, UI/UX, page speed, mobile responsiveness, and landing page conversion'
+        : '"Nota Bisnes" (@notabisnis_mij) focusing strictly on BUSINESS OPERATIONS, workflow automation, and SME efficiency';
+      const prompt = `You are the Lead Content Strategist for ${roleDesc} targeting Malaysian business owners.
 TASK: Plan exactly ${count} fresh DAILY TITLES & THEMES in English before generating Threads.
 
 MANDATORY CONSIDERATIONS:
@@ -64,13 +68,13 @@ MANDATORY CONSIDERATIONS:
 2. REAL-TIME MALAYSIA SEO DATA:
    - Live Google/Autocomplete keywords in Malaysia: [${kws}]
    - Trending topics in Malaysia today: [${trends}]
-   Incorporate relevant SEO keywords naturally for Malaysian SMEs (clinics, property agents, car rentals, service agencies).
+   Incorporate relevant SEO keywords naturally for Malaysian SMEs (clinics, property agents, car rentals, corporate firms).
 
 EXISTING POSTS (DO NOT REPEAT):
 ${historyText}
 
 Return exact JSON:
-{"plans": [{"title": "Sharp concise English title", "theme": "Operational pain point and digital solution angle in English", "seo_keywords": "1-2 chosen SEO keywords"}]}`;
+{"plans": [{"title": "Sharp concise English title", "theme": "Clear problem and solution angle in English", "seo_keywords": "1-2 chosen SEO keywords"}]}`;
 
       const parsed = await callGeminiRaw(geminiApiKey, prompt);
       if (Array.isArray(parsed.plans) && parsed.plans.length > 0) {
@@ -239,6 +243,77 @@ Return exact JSON: {"topic": "Topic Tag", "posts": ["post 1", "post 2", "post 3"
       ),
       trimPost(
         `Centralizing bookings and business automation frees your team to focus on growth.\n\n${closing}`
+      ),
+    ],
+  };
+}
+
+/**
+ * Second Account #2 (@chainasiaconnect.co.id) — Website Design, UI/UX & Custom Web Architecture.
+ * 100% English, 3-part thread (reply chain), max 280 chars per part, supporting @mijdigital.my.
+ */
+export async function generateDesignTopicDraft(topic, geminiApiKey = '', modCta = 'DISKUSI') {
+  const activeMode = modCta === 'RUJUKAN' ? 'RUJUKAN' : 'DISKUSI';
+  const fallbackTopic = 'Web Design';
+  const seo = await getRealtimeSEOContext('design').catch(() => ({ keywords: [] }));
+  const realtimeKwText = seo.keywords.length > 0
+    ? seo.keywords.slice(0, 5).join(', ')
+    : 'web design malaysia, custom website design, ui ux design, mobile-first website';
+
+  if (geminiApiKey) {
+    try {
+      const prompt = `You are the Senior Web Design Strategist for "@chainasiaconnect.co.id", a supporting Threads account focused strictly on WEBSITE DESIGN, UI/UX, page speed, and conversion architecture for Malaysian businesses.
+
+IDENTITY & AUDIENCE:
+- Audience: SME founders, clinics, property agencies, and corporate teams in Malaysia.
+- Role: Educate why clean custom web design outperforms slow, generic templates.
+
+LANGUAGE & HUMAN SEO:
+- Write 100% in clean, crisp Business English.
+- Naturally weave in 1–2 real-time Malaysia SEO keywords: [${realtimeKwText}] without keyword stuffing.
+- 100% text-only, zero hashtags, no slang.
+
+THREAD STRUCTURE (3-PART REPLY CHAIN, STRICT):
+Generate exactly 3 posts (MAX 280 CHARACTERS EACH):
+[POST 1 — SCROLL-STOPPER HOOK & IMPACT (NO CTA)]
+- Sharp hook about a website design, speed, or UI/UX mistake costing Malaysian businesses credibility and leads. NEVER write "Read more" or any CTA.
+[POST 2 — 3 DESIGN / CONVERSION FLAWS]
+- Exactly 3 numbered points (1, 2, 3) explaining why generic templates or poor UI fail.
+[POST 3 — DESIGN PRINCIPLE & CONTROLLED CLOSING]
+- 1 practical custom web design principle + [MOD_CTA = ${activeMode}]:
+  * If DISKUSI: End with 1 short, easy-to-answer question (1–5 word answer or A/B choice) to spark replies (no brand or link).
+  * If RUJUKAN: End by directing readers to check the pinned post on this profile for custom web design references, WhatsApp, and website (no direct URL or phone number).
+
+STRICT RULES:
+1. NEVER mention the owner's personal identity or promise free calculators.
+2. Include 1 official Threads Topic Tag (1–3 English words without #) in "topic".
+
+Topic: ${topic.title}
+Angle: ${topic.angle}
+
+Return exact JSON: {"topic": "Topic Tag", "posts": ["post 1", "post 2", "post 3"]}`;
+      return await callGeminiThread(geminiApiKey, prompt, fallbackTopic);
+    } catch {
+      // Fallback below
+    }
+  }
+
+  const closing =
+    activeMode === 'RUJUKAN'
+      ? 'Check the pinned post on this profile for custom web design references, WhatsApp, and website.'
+      : 'When visiting a company website on mobile, what makes you leave first: slow loading or cluttered layout?';
+
+  return {
+    topicTag: fallbackTopic,
+    posts: [
+      trimPost(
+        `Visitors judge your business credibility within 5 seconds of opening your website.\n\nSlow, cluttered template designs quietly push high-value clients straight to competitors.`
+      ),
+      trimPost(
+        `1. Heavy WordPress plugins slow mobile load times.\n2. Generic layouts look identical to hundreds of competitors.\n3. Buried calls-to-action kill conversion before enquiries happen.`
+      ),
+      trimPost(
+        `Clean custom website design built for speed and clarity turns traffic into real enquiries.\n\n${closing}`
       ),
     ],
   };

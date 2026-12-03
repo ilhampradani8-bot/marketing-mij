@@ -9,6 +9,7 @@ const PILLAR_SEEDS = {
   business_system: ['booking system malaysia', 'clinic management system', 'business automation'],
   corporate: ['corporate website malaysia', 'custom web development', 'website cost malaysia'],
   personal: ['personal website malaysia', 'portfolio website design'],
+  design: ['web design malaysia', 'ui ux design malaysia', 'custom website design'],
   default: ['custom website malaysia', 'business system', 'booking system'],
 };
 

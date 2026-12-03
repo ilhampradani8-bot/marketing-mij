@@ -8,7 +8,7 @@ import { db, initDB, MEDIA_DIR } from './db.js';
 import { CHANNELS, getMYTParts } from './config.js';
 import { validatePostContent, checkPublishEligibility, computeJitterTimestamp } from './guardrails.js';
 import { publishToBuffer, getBufferPostStatus } from './bufferClient.js';
-import { generateMainProjectDraft, generateSecondTopicDraft, planDailyThemes } from './generator.js';
+import { generateMainProjectDraft, generateSecondTopicDraft, generateDesignTopicDraft, planDailyThemes } from './generator.js';
 import { renderAdminHTML } from './ui.js';
 import { getRealtimeSEOContext } from './seoRealtime.js';
 
@@ -61,11 +61,17 @@ function addAuditLog(level, action, accountRole = '', detail = '') {
   );
 }
 
-function computeAutoSlotISO(dateStr, slotIndex, now = new Date()) {
-  const windows = [
-    [8 * 60 + 35, 11 * 60 + 45],
-    [16 * 60 + 30, 20 * 60 + 45],
-  ];
+function computeAutoSlotISO(dateStr, slotIndex, now = new Date(), role = 'second') {
+  // Sebar jam acak terpisah antar akun agar tidak bentrok jeda isolasi 45 menit
+  const windows = role === 'design'
+    ? [
+        [12 * 60, 14 * 60 + 30],       // @chainasiaconnect.co.id siang
+        [19 * 60 + 30, 21 * 60 + 15],  // @chainasiaconnect.co.id malam
+      ]
+    : [
+        [8 * 60 + 35, 10 * 60 + 45],   // @notabisnis_mij pagi
+        [16 * 60, 18 * 60 + 15],       // @notabisnis_mij sore
+      ];
   const [minM, maxM] = windows[slotIndex % windows.length];
   const randM = minM + Math.floor(Math.random() * (maxM - minM + 1));
   const hh = String(Math.floor(randM / 60)).padStart(2, '0');
@@ -75,20 +81,14 @@ function computeAutoSlotISO(dateStr, slotIndex, now = new Date()) {
   return computeJitterTimestamp(now);
 }
 
-async function runDailyGenerate() {
-  const now = new Date();
-  const myt = getMYTParts(now);
-  let created = 0;
-
-  // 1. Akun Second (@notabisnis_mij):
-  // TAHAP 1: Buat jadwal judul & tema harian dulu dengan mempertimbangkan postingan sebelumnya + mesin SEO
+async function generateForSupportingAccount({ role, focusArea, pillar, now, myt }) {
   const recentPlans = db
-    .prepare('SELECT planned_title FROM daily_plans ORDER BY id DESC LIMIT 20')
-    .all()
+    .prepare('SELECT planned_title FROM daily_plans WHERE account_role = ? ORDER BY id DESC LIMIT 20')
+    .all(role)
     .map((r) => r.planned_title);
   const recentQueuePosts = db
-    .prepare("SELECT posts_json FROM queue WHERE account_role = 'second' ORDER BY id DESC LIMIT 10")
-    .all()
+    .prepare('SELECT posts_json FROM queue WHERE account_role = ? ORDER BY id DESC LIMIT 10')
+    .all(role)
     .map((r) => {
       try {
         return JSON.parse(r.posts_json)[0]?.slice(0, 80) || '';
@@ -100,36 +100,39 @@ async function runDailyGenerate() {
   const recentTitles = [...new Set([...recentPlans, ...recentQueuePosts])];
 
   const fallbackTopics = db
-    .prepare('SELECT * FROM topics WHERE is_active = 1 ORDER BY used_count ASC, id ASC LIMIT 2')
-    .all();
+    .prepare('SELECT * FROM topics WHERE is_active = 1 AND pillar != ? ORDER BY used_count ASC, id ASC LIMIT 2')
+    .all(role === 'design' ? 'business_system' : 'design');
 
-  const seoContext = await getRealtimeSEOContext('business_system').catch(() => ({ keywords: [], trendsMY: [] }));
+  const seoContext = await getRealtimeSEOContext(pillar).catch(() => ({ keywords: [], trendsMY: [] }));
   const dailyPlans = await planDailyThemes(
-    { recentTitles, seoContext, count: 2, fallbackTopics },
+    { recentTitles, seoContext, count: 2, fallbackTopics, focusArea },
     GEMINI_API_KEY
   );
 
-  // TAHAP 2: Generate postingan berdasarkan jadwal harian yang sudah dibuat
+  let created = 0;
   let slotIdx = 0;
   for (const plan of dailyPlans) {
     const planIns = db
       .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(myt.dateStr, 'second', plan.title, plan.theme, plan.seoKeywords || '', plan.modCta, 'PLANNED');
+      .run(myt.dateStr, role, plan.title, plan.theme, plan.seoKeywords || '', plan.modCta, 'PLANNED');
     const planId = Number(planIns.lastInsertRowid);
 
-    const topicInput = { title: plan.title, angle: plan.theme, pillar: 'business_system' };
-    const { posts, topicTag } = await generateSecondTopicDraft(topicInput, GEMINI_API_KEY, plan.modCta);
+    const topicInput = { title: plan.title, angle: plan.theme, pillar };
+    const { posts, topicTag } = role === 'design'
+      ? await generateDesignTopicDraft(topicInput, GEMINI_API_KEY, plan.modCta)
+      : await generateSecondTopicDraft(topicInput, GEMINI_API_KEY, plan.modCta);
+
     const check = validatePostContent({
-      accountRole: 'second',
-      channelId: CHANNELS.second.channelId,
+      accountRole: role,
+      channelId: CHANNELS[role].channelId,
       posts,
       mediaUrl: '',
     });
     if (check.ok) {
-      const scheduledFor = computeAutoSlotISO(myt.dateStr, slotIdx++, now);
+      const scheduledFor = computeAutoSlotISO(myt.dateStr, slotIdx++, now, role);
       const qIns = db.prepare(
         'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-      ).run('second', CHANNELS.second.channelId, 'topic', plan.topicId || planId, JSON.stringify(posts), topicTag || '', 'APPROVED', scheduledFor);
+      ).run(role, CHANNELS[role].channelId, 'topic', plan.topicId || planId, JSON.stringify(posts), topicTag || '', 'APPROVED', scheduledFor);
       db.prepare("UPDATE daily_plans SET status = 'QUEUED', queue_id = ? WHERE id = ?").run(Number(qIns.lastInsertRowid), planId);
       if (plan.topicId) {
         db.prepare("UPDATE topics SET used_count = used_count + 1, last_used_at = datetime('now') WHERE id = ?").run(plan.topicId);
@@ -137,6 +140,31 @@ async function runDailyGenerate() {
       created++;
     }
   }
+  return created;
+}
+
+async function runDailyGenerate() {
+  const now = new Date();
+  const myt = getMYTParts(now);
+  let created = 0;
+
+  // 1. Akun Second #1 (@notabisnis_mij — Fokus Bisnis & Operasi)
+  created += await generateForSupportingAccount({
+    role: 'second',
+    focusArea: 'business',
+    pillar: 'business_system',
+    now,
+    myt,
+  });
+
+  // 2. Akun Second #2 (@chainasiaconnect.co.id — Fokus Website Design & UI/UX)
+  created += await generateForSupportingAccount({
+    role: 'design',
+    focusArea: 'design',
+    pillar: 'design',
+    now,
+    myt,
+  });
 
   // 2. Akun Utama (@mijdigital.my): dari project yang BELUM di-push (Senin/Rabu/Jumat)
   if (CHANNELS.main.allowedDaysMYT.includes(myt.dayOfWeek)) {
@@ -342,13 +370,18 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/status' && req.method === 'GET') {
       const myt = getMYTParts(new Date());
       const todayStartUTC = new Date(Date.parse(`${myt.dateStr}T00:00:00+08:00`)).toISOString();
-      const accounts = ['main', 'second'].map((role) => {
+      const accounts = ['main', 'second', 'design'].map((role) => {
         const cfg = CHANNELS[role];
         const pub = db
           .prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'PUBLISHED' AND published_at >= ?")
           .get(role, todayStartUTC).c;
         const draft = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'DRAFT'").get(role).c;
         const appr = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'APPROVED'").get(role).c;
+        const descMap = {
+          main: 'Utama • Input Project (Sen/Rab/Jum) + Foto',
+          second: 'Second #1 • Fokus Bisnis & Operasi (2x/hari)',
+          design: 'Second #2 • Fokus Website Design & UI/UX (2x/hari)',
+        };
         return {
           role,
           handle: cfg.handle,
@@ -356,10 +389,7 @@ const server = http.createServer(async (req, res) => {
           publishedToday: pub,
           draftCount: draft,
           approvedCount: appr,
-          description:
-            role === 'main'
-              ? 'Otomatis dari Input Project (Sen/Rab/Jum) • Teks + Foto'
-              : '100% Otomatis 24/7 (Harian) • Promosi & Edukasi',
+          description: descMap[role],
         };
       });
       return sendJson(res, { mytNow: myt.isoMYT, accounts });

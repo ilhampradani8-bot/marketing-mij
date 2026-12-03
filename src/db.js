@@ -42,7 +42,7 @@ export function initDB() {
 
     CREATE TABLE IF NOT EXISTS queue (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      account_role TEXT NOT NULL CHECK(account_role IN ('main', 'second')),
+      account_role TEXT NOT NULL CHECK(account_role IN ('main', 'second', 'design')),
       channel_id TEXT NOT NULL,
       source_type TEXT NOT NULL CHECK(source_type IN ('project', 'topic', 'manual')),
       source_id INTEGER DEFAULT NULL,
@@ -90,6 +90,47 @@ export function initDB() {
     db.exec("ALTER TABLE queue ADD COLUMN buffer_status TEXT DEFAULT ''");
   } catch {
     // Kolom sudah ada
+  }
+
+  // Migrasi CHECK constraint lama pada queue jika hanya mengizinkan ('main', 'second')
+  const tableSql = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='queue'").get()?.sql || '';
+  if (tableSql.includes("('main', 'second')")) {
+    db.exec(`
+      PRAGMA foreign_keys=OFF;
+      BEGIN TRANSACTION;
+      CREATE TABLE queue_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_role TEXT NOT NULL CHECK(account_role IN ('main', 'second', 'design')),
+        channel_id TEXT NOT NULL,
+        source_type TEXT NOT NULL CHECK(source_type IN ('project', 'topic', 'manual')),
+        source_id INTEGER DEFAULT NULL,
+        posts_json TEXT NOT NULL,
+        topic_tag TEXT DEFAULT '',
+        media_url TEXT DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'DRAFT' CHECK(status IN ('DRAFT', 'APPROVED', 'SCHEDULED', 'PUBLISHED', 'FAILED', 'REJECTED')),
+        scheduled_for TEXT DEFAULT NULL,
+        published_at TEXT DEFAULT NULL,
+        buffer_post_id TEXT DEFAULT '',
+        buffer_status TEXT DEFAULT '',
+        error_message TEXT DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO queue_new (id, account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for, published_at, buffer_post_id, buffer_status, error_message, created_at, updated_at)
+      SELECT id, account_role, channel_id, source_type, source_id, posts_json, COALESCE(topic_tag,''), COALESCE(media_url,''), status, scheduled_for, published_at, COALESCE(buffer_post_id,''), COALESCE(buffer_status,''), COALESCE(error_message,''), created_at, updated_at FROM queue;
+      DROP TABLE queue;
+      ALTER TABLE queue_new RENAME TO queue;
+      COMMIT;
+      PRAGMA foreign_keys=ON;
+    `);
+  }
+
+  const designTopics = db.prepare("SELECT COUNT(*) AS c FROM topics WHERE pillar = 'design'").get().c;
+  if (designTopics === 0) {
+    const ins = db.prepare('INSERT INTO topics (pillar, title, angle, cta_path, cta_keyword) VALUES (?, ?, ?, ?, ?)');
+    ins.run('design', 'Why Slow Template Websites Kill B2B Trust in 5 Seconds', 'Bloated WordPress templates hurt mobile speed, Core Web Vitals, and client credibility compared to clean custom web design.', 'mijdigital.my', 'RUJUKAN');
+    ins.run('design', 'Mobile-First UI/UX Mistakes Costing Malaysian Businesses Leads', 'Tiny buttons, cluttered layouts, and buried contact flows make mobile visitors bounce before enquiring.', 'mijdigital.my', 'DISKUSI');
+    ins.run('design', 'Custom Web Design vs Cheap RM300 Templates', 'Why serious SMEs and clinics outgrow generic templates and need conversion-focused UI architecture.', 'mijdigital.my', 'RUJUKAN');
   }
 
   const topicCount = db.prepare('SELECT COUNT(*) AS c FROM topics').get().c;

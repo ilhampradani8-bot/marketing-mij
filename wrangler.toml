@@ -1,0 +1,18 @@
+name = "marketing-mij"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "marketing-mij-db"
+database_id = "7425d520-33c9-456c-b0de-1c5cff951f86"
+
+[[routes]]
+pattern = "marketing-mij.chainasiaconnect.co.id"
+custom_domain = true
+
+[triggers]
+crons = [
+  "0 22 * * *",
+  "*/15 * * * *"
+]

@@ -58,6 +58,8 @@ export function renderAdminHTML() {
     .badge-main { background: #1d4ed8; color: #fff; }
     .badge-second { background: #7c3aed; color: #fff; }
     .badge-PUBLISHED { background: #059669; color: #fff; }
+    .badge-SENT { background: #059669; color: #fff; }
+    .badge-SENDING { background: #d97706; color: #fff; }
     .badge-ERROR { background: #dc2626; color: #fff; }
     .badge-INFO { background: #334155; color: #e2e8f0; }
     .log-clickable { cursor: pointer; border-left: 3px solid var(--primary); }
@@ -516,18 +518,29 @@ export function renderAdminHTML() {
     async function loadLogs() {
       const data = await api('/api/logs');
       const items = data.items || [];
-      const errCount = items.filter(l => l.level === 'ERROR').length;
-      const header = '<div class="card toolbar"><div><b>Log Sistem & Postingan</b> <span class="subtitle" style="margin-left:8px">Error: <b>' + errCount + '</b> (Klik log postingan untuk lihat isi)</span></div></div>';
+      const errCount = items.filter(l => l.level === 'ERROR' || l.buffer_status === 'error').length;
+      const header = '<div class="card toolbar"><div><b>Log Sistem & Status Buffer</b> <span class="subtitle" style="margin-left:8px">Error: <b>' + errCount + '</b> (Klik baris postingan untuk detail)</span></div></div>';
       document.getElementById('tab-logs').innerHTML = header + items.map(l => {
-        const isErr = l.level === 'ERROR';
+        const isErr = l.level === 'ERROR' || l.buffer_status === 'error';
+        const isSent = l.buffer_status === 'sent';
+        const isSending = l.buffer_status === 'sending';
+        let badgeCls = isErr ? 'ERROR' : (isSent ? 'SENT' : (isSending ? 'SENDING' : 'INFO'));
+        let badgeTxt = isErr ? 'ERROR' : (isSent ? 'SENT' : (isSending ? 'SENDING' : l.level));
         const clickable = l.queue_id ? 'log-clickable' : '';
         const errCls = isErr ? 'log-error' : '';
         const clickAttr = l.queue_id ? 'onclick="openPostView(' + l.queue_id + ')"' : '';
+        const errLine = l.queue_error ? '<div style="color:#fca5a5;font-size:0.76rem;margin-top:3px">Error: ' + l.queue_error + '</div>' : '';
         return \`
-        <div class="card \${clickable} \${errCls}" style="margin-bottom:6px;padding:7px 10px" \${clickAttr}>
-          <span class="badge badge-\${isErr ? 'ERROR' : 'INFO'}">\${l.level}</span>
-          <span class="subtitle" style="margin-left:6px">\${l.created_at}</span> • <b>\${l.action}</b> \${l.account_role ? '(' + l.account_role + ')' : ''} — \${l.detail}
-          \${l.queue_id ? '<span class="subtitle" style="float:right">Lihat ↗</span>' : ''}
+        <div class="card \${clickable} \${errCls}" style="margin-bottom:6px;padding:8px 10px" \${clickAttr}>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+            <div>
+              <span class="badge badge-\${badgeCls}">\${badgeTxt}</span>
+              <b style="margin-left:6px">\${l.action}</b> \${l.account_role ? '<span class="subtitle">(' + l.account_role + ')</span>' : ''}
+            </div>
+            <span class="subtitle">\${l.time_myt || l.created_at}\${l.queue_id ? ' • Lihat ↗' : ''}</span>
+          </div>
+          <div class="subtitle" style="margin-top:4px">\${l.detail}</div>
+          \${errLine}
         </div>
       \`;
       }).join('');

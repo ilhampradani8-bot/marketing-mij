@@ -86,6 +86,12 @@ export function initDB() {
     );
   `);
 
+  try {
+    db.exec("ALTER TABLE queue ADD COLUMN buffer_status TEXT DEFAULT ''");
+  } catch {
+    // Kolom sudah ada
+  }
+
   const topicCount = db.prepare('SELECT COUNT(*) AS c FROM topics').get().c;
   if (topicCount === 0) {
     const seedStmt = db.prepare(

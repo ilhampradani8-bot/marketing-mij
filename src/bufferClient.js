@@ -93,3 +93,34 @@ export async function publishToBuffer({ token, channelId, posts, mediaUrl = '', 
 
   return result.post;
 }
+
+/**
+ * Mengecek status akhir postingan di Buffer (sending, sent, atau error).
+ */
+export async function getBufferPostStatus({ token, postId }) {
+  if (!token || !postId) return null;
+  const query = `
+    query GetPostStatus($id: PostId!) {
+      post(input: { id: $id }) {
+        id
+        status
+        sentAt
+        externalLink
+        error {
+          message
+        }
+      }
+    }
+  `;
+  const res = await fetch(BUFFER_API_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ query, variables: { id: postId } }),
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  return data?.data?.post || null;
+}

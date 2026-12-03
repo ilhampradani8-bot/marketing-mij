@@ -7,7 +7,7 @@ import { Readable } from 'node:stream';
 import { db, initDB, MEDIA_DIR } from './db.js';
 import { CHANNELS, getMYTParts } from './config.js';
 import { validatePostContent, checkPublishEligibility, computeJitterTimestamp } from './guardrails.js';
-import { publishToBuffer } from './bufferClient.js';
+import { publishToBuffer, getBufferPostStatus } from './bufferClient.js';
 import { generateMainProjectDraft, generateSecondTopicDraft, planDailyThemes } from './generator.js';
 import { renderAdminHTML } from './ui.js';
 import { getRealtimeSEOContext } from './seoRealtime.js';
@@ -200,16 +200,46 @@ async function publishQueueItem(item, bypassSchedule = false) {
   });
 
   const nowISO = now.toISOString();
+  const bufStatus = publishedPost.status || 'sending';
+  const nextStatus = bufStatus === 'sent' ? 'PUBLISHED' : 'SCHEDULED';
   db.prepare(
-    "UPDATE queue SET status = 'PUBLISHED', published_at = ?, buffer_post_id = ?, error_message = '', updated_at = datetime('now') WHERE id = ?"
-  ).run(nowISO, publishedPost.id || '', item.id);
+    "UPDATE queue SET status = ?, buffer_status = ?, published_at = ?, buffer_post_id = ?, error_message = '', updated_at = datetime('now') WHERE id = ?"
+  ).run(nextStatus, bufStatus, bufStatus === 'sent' ? nowISO : null, publishedPost.id || '', item.id);
 
-  if (item.account_role === 'main' && item.source_type === 'project' && item.source_id) {
+  if (item.account_role === 'main' && item.source_type === 'project' && item.source_id && bufStatus === 'sent') {
     db.prepare('UPDATE projects SET is_pushed = 1, pushed_at = ? WHERE id = ?').run(nowISO, item.source_id);
   }
 
-  addAuditLog('INFO', 'PUBLISHED', item.account_role, `Queue #${item.id} -> Buffer ID ${publishedPost.id}`);
-  return { ok: true, bufferPostId: publishedPost.id };
+  addAuditLog('INFO', bufStatus === 'sent' ? 'PUBLISHED' : 'SENDING', item.account_role, `Queue #${item.id} -> Buffer ID ${publishedPost.id} (${bufStatus})`);
+  return { ok: true, bufferPostId: publishedPost.id, bufferStatus: bufStatus };
+}
+
+async function syncBufferStatuses() {
+  const pending = db
+    .prepare("SELECT * FROM queue WHERE buffer_post_id != '' AND (buffer_status = '' OR buffer_status = 'sending') LIMIT 10")
+    .all();
+
+  for (const item of pending) {
+    const info = await getBufferPostStatus({ token: BUFFER_API_TOKEN, postId: item.buffer_post_id }).catch(() => null);
+    if (!info) continue;
+
+    if (info.error?.message || info.status === 'failed' || info.status === 'error') {
+      const errMsg = info.error?.message || `Buffer status: ${info.status}`;
+      db.prepare(
+        "UPDATE queue SET status = 'FAILED', buffer_status = 'error', error_message = ?, updated_at = datetime('now') WHERE id = ?"
+      ).run(errMsg, item.id);
+      addAuditLog('ERROR', 'BUFFER_ERROR', item.account_role, `Queue #${item.id}: ${errMsg}`);
+    } else if (info.status === 'sent' || info.sentAt) {
+      const sentISO = info.sentAt || new Date().toISOString();
+      db.prepare(
+        "UPDATE queue SET status = 'PUBLISHED', buffer_status = 'sent', published_at = ?, error_message = '', updated_at = datetime('now') WHERE id = ?"
+      ).run(sentISO, item.id);
+      if (item.account_role === 'main' && item.source_type === 'project' && item.source_id) {
+        db.prepare('UPDATE projects SET is_pushed = 1, pushed_at = ? WHERE id = ?').run(sentISO, item.source_id);
+      }
+      addAuditLog('INFO', 'BUFFER_SENT', item.account_role, `Queue #${item.id} terkirim ke Threads (Buffer ID ${item.buffer_post_id})`);
+    }
+  }
 }
 
 async function runWorkerTick() {
@@ -246,6 +276,7 @@ async function daemonLoop() {
       db.prepare("INSERT OR REPLACE INTO kv_state (key, value) VALUES ('last_auto_gen_date', ?)").run(myt.dateStr);
     }
     await runWorkerTick();
+    await syncBufferStatuses();
   } catch (err) {
     addAuditLog('ERROR', 'DAEMON_LOOP', '', err.message);
   } finally {
@@ -481,7 +512,21 @@ const server = http.createServer(async (req, res) => {
           const q = db.prepare('SELECT id FROM queue WHERE buffer_post_id = ? LIMIT 1').get(bid);
           if (q) queueId = q.id;
         }
-        return { ...r, queue_id: queueId };
+        let qInfo = null;
+        if (queueId) {
+          qInfo = db
+            .prepare('SELECT status, buffer_status, published_at, error_message FROM queue WHERE id = ?')
+            .get(queueId);
+        }
+        const rawDate = new Date(r.created_at.endsWith('Z') ? r.created_at : r.created_at + 'Z');
+        const timeMYT = Number.isNaN(rawDate.getTime()) ? r.created_at : getMYTParts(rawDate).isoMYT;
+        return {
+          ...r,
+          time_myt: timeMYT,
+          queue_id: queueId,
+          buffer_status: qInfo?.buffer_status || (qInfo?.status === 'PUBLISHED' ? 'sent' : ''),
+          queue_error: qInfo?.error_message || '',
+        };
       });
       return sendJson(res, { items });
     }

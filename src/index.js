@@ -3,6 +3,7 @@ import { validatePostContent, checkPublishEligibility, computeJitterTimestamp } 
 import { publishToBuffer } from './bufferClient.js';
 import { generateMainProjectDraft, generateSecondTopicDraft } from './generator.js';
 import { renderAdminHTML } from './ui.js';
+import { getRealtimeSEOContext } from './seoRealtime.js';
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -483,6 +484,12 @@ export default {
       }
 
       // Audit logs & manual cron triggers
+      if (pathname === '/api/seo/realtime' && request.method === 'GET') {
+        const pillar = url.searchParams.get('pillar') || 'business_system';
+        const q = url.searchParams.get('q');
+        const seo = await getRealtimeSEOContext(pillar, q ? [q] : null);
+        return json({ ok: true, pillar, ...seo });
+      }
       if (pathname === '/api/logs' && request.method === 'GET') {
         const res = await db.prepare('SELECT * FROM audit_logs ORDER BY id DESC LIMIT 60').all();
         return json({ items: res.results || [] });

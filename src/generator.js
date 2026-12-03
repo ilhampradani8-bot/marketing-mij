@@ -1,3 +1,5 @@
+import { getRealtimeSEOContext } from './seoRealtime.js';
+
 const MAX_SEGMENT_CHARS = 280;
 
 function trimPost(text) {
@@ -45,6 +47,14 @@ async function callGemini(apiKey, prompt, fallbackTopic) {
  */
 export async function generateMainProjectDraft(project, geminiApiKey = '') {
   const fallbackTopic = 'Sistem Perniagaan';
+  const seo = await getRealtimeSEOContext('business_system', [
+    `sistem ${project.client_type}`,
+    'laman web custom',
+  ]).catch(() => ({ keywords: [] }));
+  const realtimeKwText = seo.keywords.length > 0
+    ? seo.keywords.slice(0, 5).join(', ')
+    : 'laman web custom, sistem perniagaan, website korporat Malaysia';
+
   if (geminiApiKey) {
     try {
       const prompt = `Anda adalah Copywriter & Brand Strategist rasmi untuk MIJ Digital ENT (mijdigital.my), sebuah agensi pembangunan laman web custom dan sistem perniagaan (Business Systems) di Malaysia.
@@ -60,7 +70,7 @@ IDENTITI & PERANAN AKAUN:
 
 GAYA BAHASA & SEO MANUSIAWI:
 - Bahasa Melayu perniagaan Malaysia yang profesional, tegas, dan berwibawa (campuran istilah teknikal Bahasa Inggeris yang natural seperti custom code, conversion, speed, security, maintenance).
-- Sisipkan 1–2 kata kunci carian organik Malaysia secara natural dan manusiawi (contoh: "laman web custom", "sistem perniagaan", "sistem booking", "website korporat Malaysia") tanpa terasa seperti robot.
+- Sisipkan 1–2 kata kunci carian organik Malaysia real-time berikut secara natural dan manusiawi (pilih yang paling sesuai, jangan dipaksa): [${realtimeKwText}].
 - DILARANG menggunakan bahasa pasar/singkatan chat (seperti yg, dgn, sy, xde, korang). Gunakan "anda", "kami", "perniagaan", "laman web".
 - Nada bersifat consultative dan berautoriti—bukan terdesak mencari pelanggan.
 
@@ -114,6 +124,10 @@ Pulangkan JSON tepat tanpa kata pengantar: {"topic": "Topic Tag", "posts": ["pos
 export async function generateSecondTopicDraft(topic, geminiApiKey = '', modCta = 'DISKUSI') {
   const activeMode = modCta === 'RUJUKAN' ? 'RUJUKAN' : 'DISKUSI';
   const fallbackTopic = 'Bisnes Malaysia';
+  const seo = await getRealtimeSEOContext(topic.pillar || 'default').catch(() => ({ keywords: [] }));
+  const realtimeKwText = seo.keywords.length > 0
+    ? seo.keywords.slice(0, 5).join(', ')
+    : 'automasi bisnes, sistem booking, sistem klinik, pengurusan pelanggan';
 
   if (geminiApiKey) {
     try {
@@ -126,7 +140,7 @@ IDENTITI & SASARAN:
 
 GAYA BAHASA & SEO MANUSIAWI:
 - Bahasa Melayu bisnes Malaysia yang bersih, padat, dan matang (gaya newsletter bisnes moden).
-- Sisipkan 1–2 kata kunci carian organik Malaysia secara natural dan manusiawi (contoh: "automasi bisnes", "sistem booking", "sistem klinik", "laman web custom", "pengurusan pelanggan") tanpa kelihatan seperti spam SEO.
+- Sisipkan 1–2 kata kunci carian Google Malaysia real-time berikut secara natural dan manusiawi (pilih yang paling relevan, jangan kelihatan seperti spam SEO): [${realtimeKwText}].
 - Gunakan kata ganti "anda" atau "pemilik bisnes".
 - DILARANG menggunakan singkatan chat tidak rasmi (seperti yg, dgn, sy, xde, korang).
 - Format 100% teks: perenggan pendek (1–2 ayat per perenggan), tiada hashtag, dan maksimum 1 emoji (👇 atau 🧵) hanya di akhir Post 1 jika perlu.

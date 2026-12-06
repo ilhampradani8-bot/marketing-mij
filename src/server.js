@@ -228,6 +228,15 @@ async function publishQueueItem(item, bypassSchedule = false) {
 
   const nowISO = now.toISOString();
   const bufStatus = publishedPost.status || 'sending';
+  if (bufStatus === 'error' || bufStatus === 'failed' || publishedPost.error?.message) {
+    const errMsg = publishedPost.error?.message || `Buffer status: ${bufStatus}`;
+    db.prepare(
+      "UPDATE queue SET status = 'FAILED', buffer_status = 'error', buffer_post_id = ?, error_message = ?, updated_at = datetime('now') WHERE id = ?"
+    ).run(publishedPost.id || '', errMsg, item.id);
+    addAuditLog('ERROR', 'BUFFER_ERROR', item.account_role, `Queue #${item.id}: ${errMsg}`);
+    return { ok: false, reason: errMsg };
+  }
+
   const nextStatus = bufStatus === 'sent' ? 'PUBLISHED' : 'SCHEDULED';
   db.prepare(
     "UPDATE queue SET status = ?, buffer_status = ?, published_at = ?, buffer_post_id = ?, error_message = '', updated_at = datetime('now') WHERE id = ?"
@@ -415,7 +424,12 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/projects' && req.method === 'GET') {
       const onlyPushed = url.searchParams.get('pushed') === '1';
       const whereClause = onlyPushed ? 'WHERE is_pushed = 1' : '';
-      const items = db.prepare(`SELECT * FROM projects ${whereClause} ORDER BY pushed_at DESC, id DESC LIMIT 100`).all();
+      const items = db.prepare(`
+        SELECT p.*,
+          (SELECT q.status FROM queue q WHERE q.account_role = 'main' AND q.source_type = 'project' AND q.source_id = p.id ORDER BY q.id DESC LIMIT 1) AS queue_status
+        FROM projects p ${whereClause}
+        ORDER BY p.is_pushed ASC, p.pushed_at DESC, p.id DESC LIMIT 100
+      `).all();
       return sendJson(res, { items });
     }
 

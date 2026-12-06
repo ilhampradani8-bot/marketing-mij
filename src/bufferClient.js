@@ -59,6 +59,9 @@ export async function publishToBuffer({ token, channelId, posts, mediaUrl = '', 
             id
             status
             text
+            error {
+              message
+            }
           }
         }
         ... on MutationError {

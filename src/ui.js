@@ -380,29 +380,35 @@ export function renderAdminHTML() {
     }
 
     async function loadPushedProjects() {
-      const data = await api('/api/projects?pushed=1');
+      const data = await api('/api/projects');
       const items = data.items || [];
+      const pushedCount = items.filter(p => p.is_pushed).length;
       const toolbar = \`
         <div class="card toolbar">
           <div>
-            <b>Project Sudah di-Push (@mijdigital.my)</b>
-            <span class="subtitle" style="margin-left:8px">Total Tayang: <b>\${items.length}</b> (Terkunci Anti-Dobel)</span>
+            <b>Project (@mijdigital.my)</b>
+            <span class="subtitle" style="margin-left:8px">Total: <b>\${items.length}</b> • Tayang: <b>\${pushedCount}</b></span>
           </div>
           <button onclick="openModal('modal-project')">Tambah</button>
         </div>
       \`;
       document.getElementById('tab-projects').innerHTML = toolbar + (items.length === 0
-        ? '<div class="card">Belum ada project yang selesai di-push ke Threads.</div>'
-        : '<div class="queue-grid">' + items.map(p => \`
+        ? '<div class="card">Belum ada project. Klik <b>Tambah</b> di kanan atas.</div>'
+        : '<div class="queue-grid">' + items.map(p => {
+          const badge = p.is_pushed
+            ? '<span class="badge badge-PUBLISHED">Sudah' + (p.pushed_at ? ' • ' + p.pushed_at.slice(0, 10) : '') + '</span>'
+            : '<span class="badge badge-SENDING">' + (p.queue_status || 'Terjadwal') + '</span>';
+          return \`
             <div class="card">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
                 <b>#\${p.id} \${p.name}</b>
-                <span class="badge badge-PUBLISHED">Sudah\${p.pushed_at ? ' • ' + p.pushed_at.slice(0, 10) : ''}</span>
+                \${badge}
               </div>
               <div class="subtitle" style="margin:4px 0">\${p.client_type} • \${p.problem_solved}</div>
               \${p.image_url ? '<img class="preview" src="' + p.image_url + '" />' : ''}
             </div>
-          \`).join('') + '</div>');
+          \`;
+        }).join('') + '</div>');
     }
 
     async function createProject() {

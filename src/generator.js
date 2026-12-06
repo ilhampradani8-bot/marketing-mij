@@ -169,6 +169,57 @@ Return exact JSON: {"topic": "1-3 word English Threads Topic Tag without #", "po
 }
 
 /**
+ * Main Account (@mijdigital.my) — Brand Authority post when no unpushed project is waiting.
+ * Keeps Mon/Wed/Fri schedule active without waiting for manual project input.
+ */
+export async function generateMainAuthorityDraft(plan, geminiApiKey = '') {
+  const fallbackTopic = 'Custom Web Development';
+  if (geminiApiKey) {
+    try {
+      const prompt = `You are the official Copywriter & Brand Strategist for MIJ Digital ENT (mijdigital.my), a custom web & business systems agency in Malaysia.
+
+ACCOUNT IDENTITY & POSITIONING:
+- Account: @mijdigital.my (Official Brand Authority).
+- Offerings: Personal Branding Website (RM999), Corporate Branding Website (RM4,999), Custom Business System (Custom pricing) — 1-year free maintenance, 50/50 payment.
+- Topic Today: ${plan.title}
+- Angle: ${plan.theme}
+- Real-time Malaysia SEO Keywords: [${plan.seoKeywords || 'custom website malaysia, business system'}]
+
+VIRAL THREADS STRUCTURE (3-PART REPLY CHAIN, STRICT):
+Write exactly 3 short posts in clean, authoritative Business English (MAX 280 CHARACTERS EACH):
+- Post 1 (Scroll-Stopper Hook, NO URL & NO CTA): Sharp industry insight or contrast on why custom-engineered websites/systems beat bloated templates. NEVER write "Read more".
+- Post 2 (Engineering Standard): Technical explanation of speed, security, conversion, and scalability with custom code + 1-year maintenance.
+- Post 3 (Pinned Profile Reference): Authoritative close directing readers to check the pinned post on this profile for package details, official WhatsApp number, and website.
+
+STRICT RULES:
+1. NEVER mention the owner's personal identity or promise free calculators.
+2. NEVER put URLs or phone numbers directly in the text; refer to the pinned post in Post 3.
+3. Zero hashtags.
+
+Return exact JSON: {"topic": "1-3 word English Threads Topic Tag without #", "posts": ["post 1", "post 2", "post 3"]}`;
+      return await callGeminiThread(geminiApiKey, prompt, fallbackTopic);
+    } catch {
+      // Fallback below
+    }
+  }
+
+  return {
+    topicTag: fallbackTopic,
+    posts: [
+      trimPost(
+        `${plan.title}\n\nMost business websites fail not because of traffic, but because slow bloated templates break trust before a prospect ever enquires.`
+      ),
+      trimPost(
+        `At MIJ Digital, every system is engineered with custom code from scratch—no heavy WordPress plugins, built for speed, security, and 1-year free maintenance.`
+      ),
+      trimPost(
+        `Your digital infrastructure should scale with your revenue. Check the pinned post on this profile for package details, our official WhatsApp number, and website.`
+      ),
+    ],
+  };
+}
+
+/**
  * Second Account (@notabisnis_mij) — Chief Editor of "Nota Bisnes".
  * 100% English, 3-part thread (reply chain), max 280 chars per part, DISKUSI or pinned-profile RUJUKAN.
  */

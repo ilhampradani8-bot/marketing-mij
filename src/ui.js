@@ -7,17 +7,17 @@ export function renderAdminHTML() {
   <title>MIJ Digital — Threads Engine</title>
   <style>
     :root {
-      --bg: #0b1120;
-      --surface: #111827;
-      --surface-2: #1e293b;
-      --border: #283548;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --primary: #3b82f6;
-      --primary-hover: #2563eb;
-      --success: #10b981;
-      --warning: #f59e0b;
-      --danger: #ef4444;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success: #059669;
+      --warning: #d97706;
+      --danger: #dc2626;
     }
     * { box-sizing: border-box; }
     body {
@@ -45,12 +45,13 @@ export function renderAdminHTML() {
       gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); margin-bottom: 12px;
     }
     .head-left { display: flex; align-items: center; gap: 10px; }
-    h1 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+    h1 { margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--text); }
     .subtitle { font-size: 0.78rem; color: var(--muted); }
 
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; margin-bottom: 12px; }
     .card {
       background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
     }
     .badge {
       display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 0.72rem; font-weight: 600;
@@ -58,35 +59,10 @@ export function renderAdminHTML() {
     .badge-main { background: #1d4ed8; color: #fff; }
     .badge-second { background: #7c3aed; color: #fff; }
     .badge-design { background: #0d9488; color: #fff; }
-    .badge-PUBLISHED { background: #059669; color: #fff; }
-    .badge-SENT { background: #059669; color: #fff; }
+    .badge-PUBLISHED, .badge-SENT { background: #059669; color: #fff; }
     .badge-SENDING { background: #d97706; color: #fff; }
     .badge-ERROR { background: #dc2626; color: #fff; }
-    .badge-INFO { background: #334155; color: #e2e8f0; }
-    .log-clickable { cursor: pointer; border-left: 3px solid var(--primary); }
-    .log-clickable:hover { background: var(--surface-2); }
-    .log-error { border-left: 3px solid var(--danger); }
-
-    /* Monthly Calendar */
-    .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-    .cal-head { text-align: center; font-size: 0.76rem; font-weight: 700; color: var(--muted); padding: 4px 0; }
-    .cal-cell {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
-      min-height: 98px; padding: 6px; display: flex; flex-direction: column; gap: 4px;
-    }
-    .cal-cell.empty { background: transparent; border-color: transparent; }
-    .cal-cell.today { border-color: var(--primary); }
-    .cal-day { font-size: 0.78rem; font-weight: 700; color: var(--muted); }
-    .cal-cell.today .cal-day { color: var(--primary); }
-    .cal-item {
-      font-size: 0.72rem; padding: 3px 5px; border-radius: 4px; cursor: pointer;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-      background: var(--surface-2); border-left: 3px solid var(--primary);
-    }
-    .cal-item.second { border-left-color: #7c3aed; }
-    .cal-item.design { border-left-color: #0d9488; }
-    .cal-item.PUBLISHED { border-left-color: var(--success); }
-    .cal-item.FAILED { border-left-color: var(--danger); }
+    .badge-INFO { background: #e2e8f0; color: #334155; }
 
     .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
     .nav-btn {
@@ -104,15 +80,18 @@ export function renderAdminHTML() {
       white-space: nowrap;
     }
     button:hover { background: var(--primary-hover); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
     button.secondary { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
-    button.warning { background: var(--warning); color: #111827; }
+    button.secondary:hover { background: #e2e8f0; }
+    button.warning { background: var(--warning); color: #fff; }
     .burger-btn { padding: 5px 10px; font-size: 1rem; line-height: 1; }
 
     input, textarea, select {
-      width: 100%; background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      width: 100%; background: var(--surface); color: var(--text); border: 1px solid var(--border);
       border-radius: 6px; padding: 7px 10px; font-size: 0.84rem; margin-top: 3px; margin-bottom: 8px;
       font-family: inherit;
     }
+    input:focus, textarea:focus, select:focus { outline: 2px solid #93c5fd; border-color: var(--primary); }
     label { font-size: 0.76rem; color: var(--muted); font-weight: 600; display: block; }
 
     .queue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; }
@@ -124,36 +103,81 @@ export function renderAdminHTML() {
     img.preview { max-width: 100%; max-height: 140px; border-radius: 6px; border: 1px solid var(--border); margin: 6px 0; display: block; object-fit: cover; }
 
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78);
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45);
       display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 100;
     }
     .modal-card {
       width: 100%; max-width: 540px; max-height: 90vh; overflow-y: auto;
       background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
     }
     .modal-head {
       display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;
       padding-bottom: 8px; border-bottom: 1px solid var(--border);
     }
 
+    .log-clickable { cursor: pointer; border-left: 3px solid var(--primary); }
+    .log-clickable:hover { background: var(--surface-2); }
+    .log-error { border-left: 3px solid var(--danger); background: #fef2f2; }
+
+    /* Monthly Calendar */
+    .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+    .cal-head { text-align: center; font-size: 0.76rem; font-weight: 700; color: var(--muted); padding: 4px 0; }
+    .cal-cell {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+      min-height: 98px; padding: 6px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .cal-cell.empty { background: transparent; border-color: transparent; }
+    .cal-cell.today { border: 2px solid var(--primary); }
+    .cal-day { font-size: 0.78rem; font-weight: 700; color: var(--muted); }
+    .cal-cell.today .cal-day { color: var(--primary); }
+    .cal-item {
+      font-size: 0.72rem; padding: 3px 5px; border-radius: 4px; cursor: pointer;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      background: var(--surface-2); border-left: 3px solid var(--primary); color: var(--text);
+    }
+    .cal-item.second { border-left-color: #7c3aed; }
+    .cal-item.design { border-left-color: #0d9488; }
+    .cal-item.PUBLISHED { border-left-color: var(--success); }
+    .cal-item.FAILED { border-left-color: var(--danger); }
+
+    /* Loading Overlay & Spinner */
+    .loading-bar {
+      position: fixed; inset: 0; background: rgba(255, 255, 255, 0.72);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 10px; z-index: 300;
+    }
+    .spinner {
+      width: 34px; height: 34px; border: 3px solid var(--border);
+      border-top-color: var(--primary); border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
     .toast {
-      position: fixed; bottom: 16px; right: 16px; background: var(--surface-2); color: #fff;
-      border: 1px solid var(--primary); padding: 8px 14px; border-radius: 6px; z-index: 200; font-size: 0.82rem;
+      position: fixed; bottom: 16px; right: 16px; background: #0f172a; color: #fff;
+      padding: 8px 14px; border-radius: 6px; z-index: 250; font-size: 0.82rem;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.2);
     }
 
     @media (max-width: 768px) {
       .sidebar {
-        position: fixed; left: 0; top: 0; bottom: 0; box-shadow: 4px 0 24px rgba(0,0,0,0.6);
+        position: fixed; left: 0; top: 0; bottom: 0; box-shadow: 4px 0 24px rgba(0,0,0,0.12);
       }
       .queue-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
+  <div id="loading-overlay" class="loading-bar hidden">
+    <div class="spinner"></div>
+    <div id="loading-text" style="font-weight:600;color:var(--text)">Memproses...</div>
+  </div>
+
   <div id="login-view" class="login-box hidden">
     <div class="card">
       <h1 style="margin-bottom:4px">MIJ Digital Admin</h1>
-      <p class="subtitle" style="margin-bottom:12px">Threads Engine (2 Akun)</p>
+      <p class="subtitle" style="margin-bottom:12px">Threads Engine (3 Akun)</p>
       <label>Password</label>
       <input type="password" id="login-password" placeholder="Masukkan password..." />
       <button style="width:100%" onclick="doLogin()">Masuk</button>
@@ -182,7 +206,7 @@ export function renderAdminHTML() {
         </div>
         <div class="actions">
           <button id="mode-toggle-btn" class="secondary" onclick="toggleNavMode()">Sidebar</button>
-          <button onclick="openModal('modal-project')">Tambah</button>
+          <button onclick="openNewProjectModal()">Tambah</button>
           <button class="secondary" onclick="openModal('modal-topic')">Topik</button>
           <button class="secondary" onclick="logout()">Keluar</button>
         </div>
@@ -202,13 +226,14 @@ export function renderAdminHTML() {
     </div>
   </div>
 
-  <!-- Modal Tambah Project (@mijdigital.my) -->
+  <!-- Modal Tambah / Edit Project (@mijdigital.my) -->
   <div id="modal-project" class="modal-backdrop hidden" onclick="if(event.target===this)closeModal('modal-project')">
     <div class="modal-card">
       <div class="modal-head">
-        <b>Tambah Project (@mijdigital.my)</b>
+        <b id="mp-title">Tambah Project (@mijdigital.my)</b>
         <button class="secondary" onclick="closeModal('modal-project')">Tutup</button>
       </div>
+      <input type="hidden" id="p-id" value="" />
       <div class="grid-2" style="margin-bottom:0">
         <div><label>Nama Project</label><input id="p-name" placeholder="Sistem Booking Klinik..." /></div>
         <div><label>Jenis Klien</label><input id="p-client" placeholder="Klinik / UKM" /></div>
@@ -227,7 +252,7 @@ export function renderAdminHTML() {
       <input id="p-image" placeholder="https://..." />
       <div class="actions" style="justify-content:flex-end;margin-top:6px">
         <button class="secondary" onclick="closeModal('modal-project')">Batal</button>
-        <button onclick="createProject()">Simpan</button>
+        <button id="p-save-btn" onclick="saveProject()">Simpan</button>
       </div>
     </div>
   </div>
@@ -276,13 +301,19 @@ export function renderAdminHTML() {
   <script>
     const TOKEN_KEY = 'mij_admin_token';
     const MODE_KEY = 'mij_nav_mode';
+    let projectsCache = [];
 
     function getToken() { return localStorage.getItem(TOKEN_KEY) || ''; }
     function toast(msg) {
       const el = document.getElementById('toast');
       el.textContent = msg;
       el.classList.remove('hidden');
-      setTimeout(() => el.classList.add('hidden'), 3000);
+      setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function setLoading(show, text = 'Memproses...') {
+      document.getElementById('loading-text').textContent = text;
+      document.getElementById('loading-overlay').classList.toggle('hidden', !show);
     }
 
     function applyNavMode(mode) {
@@ -306,6 +337,36 @@ export function renderAdminHTML() {
     function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
     function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
 
+    function openNewProjectModal() {
+      document.getElementById('mp-title').textContent = 'Tambah Project (@mijdigital.my)';
+      document.getElementById('p-id').value = '';
+      document.getElementById('p-name').value = '';
+      document.getElementById('p-client').value = '';
+      document.getElementById('p-problem').value = '';
+      document.getElementById('p-solution').value = '';
+      document.getElementById('p-metric').value = '';
+      document.getElementById('p-url').value = 'https://mijdigital.my';
+      document.getElementById('p-image').value = '';
+      document.getElementById('p-file').value = '';
+      openModal('modal-project');
+    }
+
+    function openEditProjectModal(id) {
+      const p = projectsCache.find(x => x.id === id);
+      if (!p) return;
+      document.getElementById('mp-title').textContent = 'Edit Project #' + p.id;
+      document.getElementById('p-id').value = p.id;
+      document.getElementById('p-name').value = p.name || '';
+      document.getElementById('p-client').value = p.client_type || '';
+      document.getElementById('p-problem').value = p.problem_solved || '';
+      document.getElementById('p-solution').value = p.solution_summary || '';
+      document.getElementById('p-metric').value = p.result_metric || '';
+      document.getElementById('p-url').value = p.live_url || 'https://mijdigital.my';
+      document.getElementById('p-image').value = p.image_url || '';
+      document.getElementById('p-file').value = '';
+      openModal('modal-project');
+    }
+
     async function api(path, opts = {}) {
       const headers = Object.assign({}, opts.headers || {});
       if (getToken()) headers['Authorization'] = 'Bearer ' + getToken();
@@ -325,6 +386,7 @@ export function renderAdminHTML() {
 
     async function doLogin() {
       const pw = document.getElementById('login-password').value;
+      setLoading(true, 'Masuk...');
       try {
         const res = await fetch('/api/login', {
           method: 'POST',
@@ -334,8 +396,9 @@ export function renderAdminHTML() {
         const data = await res.json();
         if (!res.ok) return toast(data.error || 'Password salah');
         localStorage.setItem(TOKEN_KEY, data.token);
-        initApp();
+        await initApp();
       } catch (e) { toast(e.message); }
+      finally { setLoading(false); }
     }
 
     function logout() {
@@ -356,6 +419,7 @@ export function renderAdminHTML() {
     }
 
     async function initApp() {
+      setLoading(true, 'Memuat data...');
       try {
         const status = await api('/api/status');
         document.getElementById('login-view').classList.add('hidden');
@@ -376,12 +440,15 @@ export function renderAdminHTML() {
         await Promise.all([loadPushedProjects(), loadCalendar(), loadLogs()]);
       } catch (e) {
         if (e.message !== 'Unauthorized') toast(e.message);
+      } finally {
+        setLoading(false);
       }
     }
 
     async function loadPushedProjects() {
       const data = await api('/api/projects');
       const items = data.items || [];
+      projectsCache = items;
       const pushedCount = items.filter(p => p.is_pushed).length;
       const toolbar = \`
         <div class="card toolbar">
@@ -389,7 +456,7 @@ export function renderAdminHTML() {
             <b>Project (@mijdigital.my)</b>
             <span class="subtitle" style="margin-left:8px">Total: <b>\${items.length}</b> • Tayang: <b>\${pushedCount}</b></span>
           </div>
-          <button onclick="openModal('modal-project')">Tambah</button>
+          <button onclick="openNewProjectModal()">Tambah</button>
         </div>
       \`;
       document.getElementById('tab-projects').innerHTML = toolbar + (items.length === 0
@@ -402,7 +469,10 @@ export function renderAdminHTML() {
             <div class="card">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
                 <b>#\${p.id} \${p.name}</b>
-                \${badge}
+                <div class="actions">
+                  \${badge}
+                  <button class="secondary" onclick="openEditProjectModal(\${p.id})">Edit</button>
+                </div>
               </div>
               <div class="subtitle" style="margin:4px 0">\${p.client_type} • \${p.problem_solved}</div>
               \${p.image_url ? '<img class="preview" src="' + p.image_url + '" />' : ''}
@@ -411,36 +481,51 @@ export function renderAdminHTML() {
         }).join('') + '</div>');
     }
 
-    async function createProject() {
+    async function saveProject() {
+      const editId = document.getElementById('p-id').value;
+      const btn = document.getElementById('p-save-btn');
+      btn.disabled = true;
+      setLoading(true, editId ? 'Menyimpan perubahan project...' : 'Mengupload & menyiapkan jadwal AI...');
       try {
         let imageUrl = document.getElementById('p-image').value.trim();
         const fileInput = document.getElementById('p-file');
         if (fileInput.files.length > 0) {
+          setLoading(true, 'Mengupload foto project...');
           const fd = new FormData();
           fd.append('file', fileInput.files[0]);
           const up = await api('/api/upload', { method: 'POST', body: fd });
           imageUrl = up.url;
         }
-        const created = await api('/api/projects', {
-          method: 'POST',
-          body: JSON.stringify({
-            name: document.getElementById('p-name').value,
-            client_type: document.getElementById('p-client').value,
-            problem_solved: document.getElementById('p-problem').value,
-            solution_summary: document.getElementById('p-solution').value,
-            result_metric: document.getElementById('p-metric').value,
-            live_url: document.getElementById('p-url').value,
-            image_url: imageUrl,
-          }),
-        });
-        await api('/api/projects/' + created.id + '/draft', { method: 'POST' });
+        const payload = {
+          name: document.getElementById('p-name').value,
+          client_type: document.getElementById('p-client').value,
+          problem_solved: document.getElementById('p-problem').value,
+          solution_summary: document.getElementById('p-solution').value,
+          result_metric: document.getElementById('p-metric').value,
+          live_url: document.getElementById('p-url').value,
+          image_url: imageUrl,
+        };
+        if (editId) {
+          await api('/api/projects/' + editId, { method: 'PATCH', body: JSON.stringify(payload) });
+          toast('Project diperbarui');
+        } else {
+          const created = await api('/api/projects', { method: 'POST', body: JSON.stringify(payload) });
+          setLoading(true, 'Menyusun draf AI @mijdigital.my...');
+          await api('/api/projects/' + created.id + '/draft', { method: 'POST' });
+          toast('Project tersimpan & dijadwalkan');
+        }
         closeModal('modal-project');
-        toast('Dijadwalkan ke @mijdigital.my');
-        initApp();
-      } catch (e) { toast(e.message); }
+        await initApp();
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        btn.disabled = false;
+        setLoading(false);
+      }
     }
 
     async function createTopic() {
+      setLoading(true, 'Menyimpan topik...');
       try {
         const pillar = document.getElementById('t-pillar').value;
         await api('/api/topics', {
@@ -454,9 +539,11 @@ export function renderAdminHTML() {
         closeModal('modal-topic');
         toast('Topik ditambahkan');
       } catch (e) { toast(e.message); }
+      finally { setLoading(false); }
     }
 
     async function openPostView(queueId) {
+      setLoading(true, 'Memuat detail...');
       try {
         const data = await api('/api/queue/' + queueId);
         const item = data.item;
@@ -472,9 +559,10 @@ export function renderAdminHTML() {
         document.getElementById('pv-body').innerHTML =
           (item.media_url ? '<img class="preview" src="' + item.media_url + '" />' : '') +
           posts.map((p, i) => '<div class="card" style="margin-bottom:8px;background:var(--surface-2)"><div class="subtitle" style="margin-bottom:4px">Post ' + (i + 1) + ' (' + p.length + ' chars)</div><div style="white-space:pre-wrap">' + p.replace(/</g, '&lt;') + '</div></div>').join('') +
-          (item.error_message ? '<div style="color:#fca5a5;font-size:0.8rem">Error: ' + item.error_message + '</div>' : '');
+          (item.error_message ? '<div style="color:#dc2626;font-size:0.8rem">Error: ' + item.error_message + '</div>' : '');
         openModal('modal-post-view');
       } catch (e) { toast(e.message); }
+      finally { setLoading(false); }
     }
 
     let calYear = new Date().getFullYear();
@@ -498,7 +586,7 @@ export function renderAdminHTML() {
 
       const monthNames = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
       const firstDay = new Date(calYear, calMonth, 1).getDay();
-      const offset = (firstDay + 6) % 7; // Senin=0 .. Minggu=6
+      const offset = (firstDay + 6) % 7;
       const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
       const todayStr = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
 
@@ -538,7 +626,7 @@ export function renderAdminHTML() {
         const clickable = l.queue_id ? 'log-clickable' : '';
         const errCls = isErr ? 'log-error' : '';
         const clickAttr = l.queue_id ? 'onclick="openPostView(' + l.queue_id + ')"' : '';
-        const errLine = l.queue_error ? '<div style="color:#fca5a5;font-size:0.76rem;margin-top:3px">Error: ' + l.queue_error + '</div>' : '';
+        const errLine = l.queue_error ? '<div style="color:#dc2626;font-size:0.76rem;margin-top:3px">Error: ' + l.queue_error + '</div>' : '';
         return \`
         <div class="card \${clickable} \${errCls}" style="margin-bottom:6px;padding:8px 10px" \${clickAttr}>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">

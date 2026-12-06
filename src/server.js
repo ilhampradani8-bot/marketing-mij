@@ -499,6 +499,41 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, { ok: true, id: Number(resIns.lastInsertRowid) });
     }
 
+    const projEditMatch = pathname.match(/^\/api\/projects\/(\d+)$/);
+    if (projEditMatch && req.method === 'PATCH') {
+      const id = Number(projEditMatch[1]);
+      const existing = db.prepare('SELECT * FROM projects WHERE id = ?').get(id);
+      if (!existing) return sendJson(res, { error: 'Project tidak ditemukan' }, 404);
+      const b = await readJsonBody(req);
+      if (!b.name || !b.client_type || !b.problem_solved || !b.solution_summary) {
+        return sendJson(res, { error: 'Nama project, jenis klien, masalah, dan solusi wajib diisi' }, 400);
+      }
+      db.prepare(
+        'UPDATE projects SET name = ?, client_type = ?, problem_solved = ?, solution_summary = ?, result_metric = ?, live_url = ?, image_url = ? WHERE id = ?'
+      ).run(
+        b.name.trim(),
+        b.client_type.trim(),
+        b.problem_solved.trim(),
+        b.solution_summary.trim(),
+        b.result_metric || '',
+        b.live_url || 'https://mijdigital.my',
+        b.image_url !== undefined ? b.image_url : existing.image_url,
+        id
+      );
+
+      // Jika project belum tayang dan sedang ada di antrian APPROVED/DRAFT, perbarui draf & fotonya
+      const pendingQ = db
+        .prepare("SELECT * FROM queue WHERE account_role = 'main' AND source_type = 'project' AND source_id = ? AND status IN ('DRAFT', 'APPROVED') ORDER BY id DESC LIMIT 1")
+        .get(id);
+      if (pendingQ) {
+        const updatedProj = db.prepare('SELECT * FROM projects WHERE id = ?').get(id);
+        const { posts, topicTag } = await generateMainProjectDraft(updatedProj, GEMINI_API_KEY);
+        db.prepare("UPDATE queue SET posts_json = ?, topic_tag = ?, media_url = ?, updated_at = datetime('now') WHERE id = ?")
+          .run(JSON.stringify(posts), topicTag || '', updatedProj.image_url || '', pendingQ.id);
+      }
+      return sendJson(res, { ok: true, id });
+    }
+
     const projDraftMatch = pathname.match(/^\/api\/projects\/(\d+)\/draft$/);
     if (projDraftMatch && req.method === 'POST') {
       const proj = db.prepare('SELECT * FROM projects WHERE id = ?').get(Number(projDraftMatch[1]));

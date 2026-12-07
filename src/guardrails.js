@@ -17,7 +17,12 @@ export function validatePostContent({ accountRole, channelId, posts, mediaUrl })
     errors.push(`Channel ID '${channelId}' ditolak oleh whitelist.`);
   }
 
-  const maxChars = cfg.service === 'twitter' ? RULES.MAX_CHARS_TWITTER : RULES.MAX_CHARS_PER_POST;
+  const maxChars =
+    cfg.service === 'twitter'
+      ? RULES.MAX_CHARS_TWITTER
+      : cfg.service === 'facebook'
+        ? RULES.MAX_CHARS_FACEBOOK
+        : RULES.MAX_CHARS_PER_POST;
 
   if (!Array.isArray(posts) || posts.length === 0) {
     errors.push('Konten posts minimal 1 segmen teks.');

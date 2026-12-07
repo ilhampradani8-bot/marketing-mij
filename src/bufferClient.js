@@ -60,6 +60,12 @@ export async function publishToBuffer({ token, channelId, service = 'threads', p
         shouldShareToFeed: true,
       },
     };
+  } else if (service === 'facebook') {
+    input.metadata = {
+      facebook: {
+        type: 'post',
+      },
+    };
   }
 
   const mutation = `

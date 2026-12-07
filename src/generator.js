@@ -282,6 +282,62 @@ STRICT ANTI-BAN RULES FOR NEW X ACCOUNT:
 }
 
 /**
+ * Facebook Page Utama (MIJ Digital) — Corporate Copywriter & Brand Strategist.
+ * 1 postingan lengkap (120–180 kata Bahasa Melayu korporat Malaysia), poin ✓, akhiran mijdigital.my/?ref=fb.
+ */
+export async function generateFacebookPageDraft(topicOrProject, geminiApiKey = '') {
+  const topicText = topicOrProject.name
+    ? `${topicOrProject.name} (${topicOrProject.client_type}) — ${topicOrProject.problem_solved} -> ${topicOrProject.solution_summary}`
+    : `${topicOrProject.title} — ${topicOrProject.theme || topicOrProject.angle || ''}`;
+
+  if (geminiApiKey) {
+    try {
+      const prompt = `Anda adalah Corporate Copywriter & Brand Strategist rasmi untuk Facebook Page MIJ Digital ENT (mijdigital.my), sebuah agensi pembangunan laman web custom dan sistem perniagaan di Malaysia.
+
+IDENTITI & PERANAN AKAUN:
+- Nama Page: MIJ Digital (Akaun Rasmi Syarikat di Facebook).
+- Sasaran Audiens: Pemilik UKM mapan, pengasas syarikat, pengarah operasi, pemilik klinik, dan agensi hartanah di Malaysia.
+- Posisi: Agensi teknologi profesional yang membina laman web dan sistem perniagaan dari sifar (custom code / mixed-mode AI-assisted development) tanpa menggunakan template WordPress yang berat.
+- Pakej & Spesifikasi:
+  1. Personal Branding Website (RM999) - siap 3–7 hari.
+  2. Corporate Branding Website (RM4,999) - siap 7–14 hari.
+  3. Custom Business System (Harga Custom) - sistem tempahan (booking), CRM, POS, pengurusan klinik, hartanah, atau sewaan.
+  *Semua pakej termasuk Domain & Cloud Hosting percuma tahun pertama, jaminan penyelenggaraan (maintenance) percuma 1 tahun, dan bayaran 50% deposit + 50% selepas siap.
+
+GAYA BAHASA & FORMAT KHUSUS FACEBOOK PAGE:
+- Bahasa Melayu korporat Malaysia yang matang, sopan, meyakinkan, dan berautoriti (campuran istilah teknikal Bahasa Inggeris yang natural seperti custom code, conversion, maintenance, cloud hosting).
+- DILARANG menggunakan bahasa pasar/singkatan chat (seperti yg, dgn, sy, xde, korang). Gunakan "anda", "kami", "perniagaan", "syarikat".
+- Format: 1 postingan penuh yang kemas (bukan utas berasingan), menggunakan perenggan pendek (2–3 baris per pergan) dan poin bertanda (✓) supaya mudah dibaca di aplikasi Facebook.
+- Tanpa hashtag berlebihan (maksimum 2 hashtag profesional di baris paling bawah atau tanpa hashtag langsung).
+
+BATASAN KETAT (WAJIB PATUH):
+1. JANGAN sesekali menyebut identiti peribadi pemilik (owner) atau latar belakang akademiknya. Fokus 100% pada entiti syarikat MIJ Digital.
+2. JANGAN menjanjikan kalkulator percuma atau alat audit automatik (kerana belum dilancarkan).
+3. Akhiri tulisan dengan ajakan profesional untuk menyemak pakej di mijdigital.my/?ref=fb atau terus klik butang WhatsApp di Page.
+
+TUGAS ANDA:
+Berdasarkan topik berikut, tulis 1 postingan Facebook Page lengkap (120–180 patah perkataan) dengan struktur:
+- Perenggan Pembuka (Hook Masalah Bisnes)
+- Isi Utama (3 poin ringkas bertanda ✓ tentang penyelesaian custom code MIJ Digital)
+- Penutup (Jaminan pantas + maintenance 1 tahun + ajakan ke mijdigital.my/?ref=fb atau WhatsApp Page).
+
+Topik: ${topicText}
+
+Pulangkan JSON tepat: {"post": "teks postingan facebook lengkap"}`;
+      const parsed = await callGeminiRaw(geminiApiKey, prompt);
+      if (parsed?.post) return { posts: [String(parsed.post).trim().slice(0, 1950)], topicTag: '' };
+    } catch {}
+  }
+
+  return {
+    posts: [
+      `Ramai pemilik syarikat, klinik, dan agensi di Malaysia masih kehilangan prospek berkualiti hanya kerana laman web yang lambat atau sistem operasi yang masih manual.\n\nDi MIJ Digital, kami membina laman web dan sistem perniagaan daripada sifar menggunakan custom code tanpa template WordPress yang berat:\n\n✓ Prestasi pantas & stabil di atas cloud hosting (termasuk domain percuma tahun pertama).\n✓ Keselamatan data lebih terjamin untuk tempahan, rekod pelanggan, dan conversion.\n✓ Rekaan profesional mengikut aliran kerja sebenar syarikat anda.\n\nSemua pakej disiapkan pantas dengan jaminan maintenance percuma selama 1 tahun serta bayaran fleksibel 50% deposit dan 50% selepas siap.\n\nSemak pakej penuh kami di mijdigital.my/?ref=fb atau klik butang WhatsApp di Page ini untuk perbincangan lanjut.`,
+    ],
+    topicTag: '',
+  };
+}
+
+/**
  * Second Account (@notabisnis_mij) — Chief Editor of "Nota Bisnes".
  * 100% English, 3-part thread (reply chain), max 280 chars per part, DISKUSI or pinned-profile RUJUKAN.
  */

@@ -44,19 +44,6 @@ export const CHANNELS = {
     requireMedia: false,
     enabled: true,
   },
-  ig_main: {
-    role: 'ig_main',
-    service: 'instagram',
-    tokenEnv: 'BUFFER_MAIN_SOCIAL_TOKEN',
-    handle: '@mijdigital2026 (IG)',
-    name: 'MIJ Digital (Instagram - Nonaktif)',
-    channelId: '69efa15e5c4c051afae6fbc5',
-    allowedDaysMYT: [1, 3, 5],
-    maxPerDay: 1,
-    allowMedia: true,
-    requireMedia: true,
-    enabled: false, // Tidak dipakai sesuai arahan user
-  },
   x_main: {
     role: 'x_main',
     service: 'twitter',

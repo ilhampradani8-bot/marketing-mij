@@ -79,8 +79,6 @@ function computeAutoSlotISO(dateStr, slotIndex, now = new Date(), role = 'second
       [12 * 60, 14 * 60 + 30],       // @chainasiaconnect.co.id siang
       [19 * 60 + 30, 21 * 60 + 15],  // @chainasiaconnect.co.id malam
     ];
-  } else if (role === 'ig_main') {
-    windows = [[10 * 60 + 30, 13 * 60]]; // IG Utama siang
   } else if (role === 'fb_main') {
     windows = [
       [10 * 60 + 15, 12 * 60 + 30], // FB Page slot 1 (Sen/Rab/Jum)
@@ -600,7 +598,6 @@ const server = http.createServer(async (req, res) => {
           main: 'Threads Utama • Project & Authority (Sen/Rab/Jum)',
           second: 'Threads Second #1 • Bisnis & Operasi (2x/hari)',
           design: 'Threads Second #2 • Website Design (2x/hari)',
-          ig_main: 'IG Utama • Nonaktif',
           x_main: 'X Utama • Warm-Up Anti-Ban + Foto (Sel/Jum)',
           fb_main: 'FB Page Utama • Corporate + Foto (Sen/Rab/Jum, 2x/hari)',
         };

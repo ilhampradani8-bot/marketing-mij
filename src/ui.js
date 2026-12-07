@@ -59,7 +59,6 @@ export function renderAdminHTML() {
     .badge-main { background: #1d4ed8; color: #fff; }
     .badge-second { background: #7c3aed; color: #fff; }
     .badge-design { background: #0d9488; color: #fff; }
-    .badge-ig_main { background: #db2777; color: #fff; }
     .badge-x_main { background: #0f172a; color: #fff; }
     .badge-fb_main { background: #64748b; color: #fff; }
     .badge-PUBLISHED, .badge-SENT { background: #059669; color: #fff; }
@@ -141,7 +140,6 @@ export function renderAdminHTML() {
     }
     .cal-item.second { border-left-color: #7c3aed; }
     .cal-item.design { border-left-color: #0d9488; }
-    .cal-item.ig_main { border-left-color: #db2777; }
     .cal-item.x_main { border-left-color: #0f172a; }
     .cal-item.fb_main { border-left-color: #64748b; }
     .cal-item.PUBLISHED { border-left-color: var(--success); }
@@ -431,7 +429,7 @@ export function renderAdminHTML() {
         document.getElementById('login-view').classList.add('hidden');
         document.getElementById('app-view').classList.remove('hidden');
         applyNavMode(localStorage.getItem(MODE_KEY) || 'tab');
-        document.getElementById('myt-clock').textContent = status.mytNow + ' • Mesin UTM 24/7 (Threads + IG/FB/X)';
+        document.getElementById('myt-clock').textContent = status.mytNow + ' • Mesin UTM 24/7 (Threads + FB + X)';
 
         document.getElementById('stats-grid').innerHTML = status.accounts.filter(a => a.enabled !== false).map(a => \`
           <div class="card">
@@ -558,7 +556,6 @@ export function renderAdminHTML() {
           main: '@mijdigital.my (Threads)',
           second: '@notabisnis_mij (Threads)',
           design: '@chainasiaconnect.co.id (Threads)',
-          ig_main: '@mijdigital2026 (IG)',
           x_main: '@mijdigital_my (X)',
           fb_main: 'MIJ Digital (FB)',
         };

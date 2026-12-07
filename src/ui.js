@@ -1,10 +1,10 @@
 export function renderAdminHTML() {
   return `<!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MIJ Digital — Threads Engine</title>
+  <title>MIJ Digital — Social Automation Portal</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -86,7 +86,6 @@ export function renderAdminHTML() {
     button:disabled { opacity: 0.55; cursor: not-allowed; }
     button.secondary { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
     button.secondary:hover { background: #e2e8f0; }
-    button.warning { background: var(--warning); color: #fff; }
     .burger-btn { padding: 5px 10px; font-size: 1rem; line-height: 1; }
 
     input, textarea, select {
@@ -123,7 +122,6 @@ export function renderAdminHTML() {
     .log-clickable:hover { background: var(--surface-2); }
     .log-error { border-left: 3px solid var(--danger); background: #fef2f2; }
 
-    /* Monthly Calendar */
     .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
     .cal-head { text-align: center; font-size: 0.76rem; font-weight: 700; color: var(--muted); padding: 4px 0; }
     .cal-cell {
@@ -147,7 +145,6 @@ export function renderAdminHTML() {
     .cal-item.PUBLISHED { border-left-color: var(--success); }
     .cal-item.FAILED { border-left-color: var(--danger); }
 
-    /* Loading Overlay & Spinner */
     .loading-bar {
       position: fixed; inset: 0; background: rgba(255, 255, 255, 0.72);
       display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -177,16 +174,16 @@ export function renderAdminHTML() {
 <body>
   <div id="loading-overlay" class="loading-bar hidden">
     <div class="spinner"></div>
-    <div id="loading-text" style="font-weight:600;color:var(--text)">Memproses...</div>
+    <div id="loading-text" style="font-weight:600;color:var(--text)">Processing...</div>
   </div>
 
   <div id="login-view" class="login-box hidden">
     <div class="card">
       <h1 style="margin-bottom:4px">MIJ Digital Admin</h1>
-      <p class="subtitle" style="margin-bottom:12px">Threads Engine (3 Akun)</p>
+      <p class="subtitle" style="margin-bottom:12px">Social Automation Portal</p>
       <label>Password</label>
-      <input type="password" id="login-password" placeholder="Masukkan password..." />
-      <button style="width:100%" onclick="doLogin()">Masuk</button>
+      <input type="password" id="login-password" placeholder="Enter admin password..." />
+      <button style="width:100%" onclick="doLogin()">Login</button>
     </div>
   </div>
 
@@ -196,10 +193,10 @@ export function renderAdminHTML() {
         <b style="font-size:0.9rem">MIJ Menu</b>
         <button class="secondary burger-btn" onclick="toggleSidebar()">×</button>
       </div>
-      <button class="nav-btn active" data-tab="projects" onclick="switchTab('projects')">Project</button>
-      <button class="nav-btn" data-tab="jadwal" onclick="switchTab('jadwal')">Jadwal</button>
-      <button class="nav-btn" data-tab="analitik" onclick="switchTab('analitik')">Analitik</button>
-      <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Log</button>
+      <button class="nav-btn active" data-tab="projects" onclick="switchTab('projects')">Projects</button>
+      <button class="nav-btn" data-tab="jadwal" onclick="switchTab('jadwal')">Schedule</button>
+      <button class="nav-btn" data-tab="analitik" onclick="switchTab('analitik')">Analytics</button>
+      <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Logs</button>
     </aside>
 
     <div class="main-wrap">
@@ -207,23 +204,23 @@ export function renderAdminHTML() {
         <div class="head-left">
           <button id="burger-btn" class="secondary burger-btn hidden" onclick="toggleSidebar()">☰</button>
           <div>
-            <h1>MIJ Digital — Threads Engine</h1>
-            <div class="subtitle" id="myt-clock">Memuat...</div>
+            <h1>MIJ Digital — Social Automation</h1>
+            <div class="subtitle" id="myt-clock">Loading...</div>
           </div>
         </div>
         <div class="actions">
           <button id="mode-toggle-btn" class="secondary" onclick="toggleNavMode()">Sidebar</button>
-          <button onclick="openNewProjectModal()">Tambah</button>
-          <button class="secondary" onclick="openModal('modal-topic')">Topik</button>
-          <button class="secondary" onclick="logout()">Keluar</button>
+          <button onclick="openNewProjectModal()">Add</button>
+          <button class="secondary" onclick="openModal('modal-topic')">Topic</button>
+          <button class="secondary" onclick="logout()">Logout</button>
         </div>
       </header>
 
       <div id="top-tabs" class="tabs">
-        <button class="nav-btn active" data-tab="projects" onclick="switchTab('projects')">Project</button>
-        <button class="nav-btn" data-tab="jadwal" onclick="switchTab('jadwal')">Jadwal</button>
-        <button class="nav-btn" data-tab="analitik" onclick="switchTab('analitik')">Analitik</button>
-        <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Log</button>
+        <button class="nav-btn active" data-tab="projects" onclick="switchTab('projects')">Projects</button>
+        <button class="nav-btn" data-tab="jadwal" onclick="switchTab('jadwal')">Schedule</button>
+        <button class="nav-btn" data-tab="analitik" onclick="switchTab('analitik')">Analytics</button>
+        <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Logs</button>
       </div>
 
       <div id="tab-projects"></div>
@@ -233,72 +230,72 @@ export function renderAdminHTML() {
     </div>
   </div>
 
-  <!-- Modal Tambah / Edit Project (@mijdigital.my) -->
+  <!-- Add / Edit Project Modal -->
   <div id="modal-project" class="modal-backdrop hidden" onclick="if(event.target===this)closeModal('modal-project')">
     <div class="modal-card">
       <div class="modal-head">
-        <b id="mp-title">Tambah Project (@mijdigital.my)</b>
-        <button class="secondary" onclick="closeModal('modal-project')">Tutup</button>
+        <b id="mp-title">Add Project (@mijdigital.my)</b>
+        <button class="secondary" onclick="closeModal('modal-project')">Close</button>
       </div>
       <input type="hidden" id="p-id" value="" />
       <div class="grid-2" style="margin-bottom:0">
-        <div><label>Nama Project</label><input id="p-name" placeholder="Sistem Booking Klinik..." /></div>
-        <div><label>Jenis Klien</label><input id="p-client" placeholder="Klinik / UKM" /></div>
+        <div><label>Project Name</label><input id="p-name" placeholder="e.g. Clinic Booking System" /></div>
+        <div><label>Client Type</label><input id="p-client" placeholder="e.g. Clinic / SME" /></div>
       </div>
-      <label>Masalah Klien</label>
-      <input id="p-problem" placeholder="Booking manual via WhatsApp bertindih..." />
-      <label>Solusi Dibina</label>
-      <input id="p-solution" placeholder="Sistem web automatik + dashboard rekod" />
+      <label>Client Problem</label>
+      <input id="p-problem" placeholder="e.g. Manual WhatsApp bookings causing overlaps..." />
+      <label>Solution Built</label>
+      <input id="p-solution" placeholder="e.g. Custom web booking system + patient records" />
       <div class="grid-2" style="margin-bottom:0">
-        <div><label>Impak / Metrik</label><input id="p-metric" placeholder="Jimat 15 jam/minggu" /></div>
+        <div><label>Impact / Metric</label><input id="p-metric" placeholder="e.g. Saved 15 hrs/week" /></div>
         <div><label>Live URL</label><input id="p-url" value="https://mijdigital.my" /></div>
       </div>
-      <label>Upload Foto / Screenshot</label>
+      <label>Upload Photo / Screenshot</label>
       <input type="file" id="p-file" accept="image/*" />
-      <label>Atau URL Foto HTTPS</label>
+      <label>Or Direct HTTPS Image URL</label>
       <input id="p-image" placeholder="https://..." />
       <div class="actions" style="justify-content:flex-end;margin-top:6px">
-        <button class="secondary" onclick="closeModal('modal-project')">Batal</button>
-        <button id="p-save-btn" onclick="saveProject()">Simpan</button>
+        <button class="secondary" onclick="closeModal('modal-project')">Cancel</button>
+        <button id="p-save-btn" onclick="saveProject()">Save</button>
       </div>
     </div>
   </div>
 
-  <!-- Modal Tambah Topik (@notabisnis_mij) -->
+  <!-- Add Topic Modal -->
   <div id="modal-topic" class="modal-backdrop hidden" onclick="if(event.target===this)closeModal('modal-topic')">
     <div class="modal-card">
       <div class="modal-head">
-        <b>Tambah Topik (@notabisnis_mij)</b>
-        <button class="secondary" onclick="closeModal('modal-topic')">Tutup</button>
+        <b>Add Topic (Supporting Accounts)</b>
+        <button class="secondary" onclick="closeModal('modal-topic')">Close</button>
       </div>
-      <label>Pilar</label>
+      <label>Pillar</label>
       <select id="t-pillar">
         <option value="business_system">Business System (Custom)</option>
         <option value="corporate">Corporate Branding (RM4,999)</option>
         <option value="personal">Personal Branding (RM999)</option>
       </select>
-      <label>Judul Topik</label>
-      <input id="t-title" placeholder="Bahaya Simpan Data Pelanggan di HP Staf" />
-      <label>Sudut Pandang</label>
-      <textarea id="t-angle" rows="3" placeholder="Kerugian bisnis jika masih manual..."></textarea>
+      <label>Topic Title</label>
+      <input id="t-title" placeholder="e.g. Risk of Storing Client Data on Staff Phones" />
+      <label>Angle / Pain Point</label>
+      <textarea id="t-angle" rows="3" placeholder="Explain the operational cost of manual processes..."></textarea>
       <div class="actions" style="justify-content:flex-end;margin-top:6px">
-        <button class="secondary" onclick="closeModal('modal-topic')">Batal</button>
-        <button onclick="createTopic()">Simpan</button>
+        <button class="secondary" onclick="closeModal('modal-topic')">Cancel</button>
+        <button onclick="createTopic()">Save</button>
       </div>
     </div>
   </div>
 
-  <!-- Modal Preview Postingan dari Log -->
+  <!-- Post Preview Modal -->
   <div id="modal-post-view" class="modal-backdrop hidden" onclick="if(event.target===this)closeModal('modal-post-view')">
     <div class="modal-card">
       <div class="modal-head">
-        <b id="pv-title">Detail Postingan</b>
-        <button class="secondary" onclick="closeModal('modal-post-view')">Tutup</button>
+        <b id="pv-title">Post Details</b>
+        <button class="secondary" onclick="closeModal('modal-post-view')">Close</button>
       </div>
       <div id="pv-meta" class="subtitle" style="margin-bottom:8px"></div>
       <div id="pv-body"></div>
       <div class="actions" style="justify-content:flex-end;margin-top:8px">
-        <button class="secondary" onclick="closeModal('modal-post-view')">Tutup</button>
+        <button class="secondary" onclick="closeModal('modal-post-view')">Close</button>
       </div>
     </div>
   </div>
@@ -318,7 +315,7 @@ export function renderAdminHTML() {
       setTimeout(() => el.classList.add('hidden'), 3200);
     }
 
-    function setLoading(show, text = 'Memproses...') {
+    function setLoading(show, text = 'Processing...') {
       document.getElementById('loading-text').textContent = text;
       document.getElementById('loading-overlay').classList.toggle('hidden', !show);
     }
@@ -328,7 +325,7 @@ export function renderAdminHTML() {
       document.getElementById('top-tabs').classList.toggle('hidden', isSidebar);
       document.getElementById('burger-btn').classList.toggle('hidden', !isSidebar);
       document.getElementById('sidebar').classList.toggle('collapsed', !isSidebar || window.innerWidth <= 768);
-      document.getElementById('mode-toggle-btn').textContent = isSidebar ? 'Tab' : 'Sidebar';
+      document.getElementById('mode-toggle-btn').textContent = isSidebar ? 'Tabs' : 'Sidebar';
       localStorage.setItem(MODE_KEY, mode);
     }
 
@@ -345,7 +342,7 @@ export function renderAdminHTML() {
     function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
 
     function openNewProjectModal() {
-      document.getElementById('mp-title').textContent = 'Tambah Project (@mijdigital.my)';
+      document.getElementById('mp-title').textContent = 'Add Project (@mijdigital.my)';
       document.getElementById('p-id').value = '';
       document.getElementById('p-name').value = '';
       document.getElementById('p-client').value = '';
@@ -387,13 +384,13 @@ export function renderAdminHTML() {
         throw new Error('Unauthorized');
       }
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Request gagal');
+      if (!res.ok) throw new Error(data.error || 'Request failed');
       return data;
     }
 
     async function doLogin() {
       const pw = document.getElementById('login-password').value;
-      setLoading(true, 'Masuk...');
+      setLoading(true, 'Signing in...');
       try {
         const res = await fetch('/api/login', {
           method: 'POST',
@@ -401,7 +398,7 @@ export function renderAdminHTML() {
           body: JSON.stringify({ password: pw }),
         });
         const data = await res.json();
-        if (!res.ok) return toast(data.error || 'Password salah');
+        if (!res.ok) return toast(data.error || 'Invalid password');
         localStorage.setItem(TOKEN_KEY, data.token);
         await initApp();
       } catch (e) { toast(e.message); }
@@ -426,13 +423,13 @@ export function renderAdminHTML() {
     }
 
     async function initApp() {
-      setLoading(true, 'Memuat data...');
+      setLoading(true, 'Loading data...');
       try {
         const status = await api('/api/status');
         document.getElementById('login-view').classList.add('hidden');
         document.getElementById('app-view').classList.remove('hidden');
         applyNavMode(localStorage.getItem(MODE_KEY) || 'tab');
-        document.getElementById('myt-clock').textContent = status.mytNow + ' • Mesin UTM 24/7 (6 Akun Aktif)';
+        document.getElementById('myt-clock').textContent = status.mytNow + ' • UTM 24/7 Engine (6 Active Accounts)';
         await Promise.all([loadPushedProjects(), loadCalendar(), loadAnalytics(status), loadLogs()]);
       } catch (e) {
         if (e.message !== 'Unauthorized') toast(e.message);
@@ -449,18 +446,18 @@ export function renderAdminHTML() {
       const toolbar = \`
         <div class="card toolbar">
           <div>
-            <b>Project (@mijdigital.my)</b>
-            <span class="subtitle" style="margin-left:8px">Total: <b>\${items.length}</b> • Tayang: <b>\${pushedCount}</b></span>
+            <b>Projects (@mijdigital.my)</b>
+            <span class="subtitle" style="margin-left:8px">Total: <b>\${items.length}</b> • Published: <b>\${pushedCount}</b></span>
           </div>
-          <button onclick="openNewProjectModal()">Tambah</button>
+          <button onclick="openNewProjectModal()">Add</button>
         </div>
       \`;
       document.getElementById('tab-projects').innerHTML = toolbar + (items.length === 0
-        ? '<div class="card">Belum ada project. Klik <b>Tambah</b> di kanan atas.</div>'
+        ? '<div class="card">No projects yet. Click <b>Add</b> above.</div>'
         : '<div class="queue-grid">' + items.map(p => {
           const badge = p.is_pushed
-            ? '<span class="badge badge-PUBLISHED">Sudah' + (p.pushed_at ? ' • ' + p.pushed_at.slice(0, 10) : '') + '</span>'
-            : '<span class="badge badge-SENDING">' + (p.queue_status || 'Terjadwal') + '</span>';
+            ? '<span class="badge badge-PUBLISHED">Published' + (p.pushed_at ? ' • ' + p.pushed_at.slice(0, 10) : '') + '</span>'
+            : '<span class="badge badge-SENDING">' + (p.queue_status || 'Scheduled') + '</span>';
           return \`
             <div class="card">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
@@ -481,12 +478,12 @@ export function renderAdminHTML() {
       const editId = document.getElementById('p-id').value;
       const btn = document.getElementById('p-save-btn');
       btn.disabled = true;
-      setLoading(true, editId ? 'Menyimpan perubahan project...' : 'Mengupload & menyiapkan jadwal AI...');
+      setLoading(true, editId ? 'Saving project changes...' : 'Uploading & scheduling AI draft...');
       try {
         let imageUrl = document.getElementById('p-image').value.trim();
         const fileInput = document.getElementById('p-file');
         if (fileInput.files.length > 0) {
-          setLoading(true, 'Mengupload foto project...');
+          setLoading(true, 'Uploading project image...');
           const fd = new FormData();
           fd.append('file', fileInput.files[0]);
           const up = await api('/api/upload', { method: 'POST', body: fd });
@@ -503,12 +500,12 @@ export function renderAdminHTML() {
         };
         if (editId) {
           await api('/api/projects/' + editId, { method: 'PATCH', body: JSON.stringify(payload) });
-          toast('Project diperbarui');
+          toast('Project updated');
         } else {
           const created = await api('/api/projects', { method: 'POST', body: JSON.stringify(payload) });
-          setLoading(true, 'Menyusun draf AI @mijdigital.my...');
+          setLoading(true, 'Generating AI draft...');
           await api('/api/projects/' + created.id + '/draft', { method: 'POST' });
-          toast('Project tersimpan & dijadwalkan');
+          toast('Project saved & scheduled');
         }
         closeModal('modal-project');
         await initApp();
@@ -521,7 +518,7 @@ export function renderAdminHTML() {
     }
 
     async function createTopic() {
-      setLoading(true, 'Menyimpan topik...');
+      setLoading(true, 'Saving topic...');
       try {
         const pillar = document.getElementById('t-pillar').value;
         await api('/api/topics', {
@@ -533,13 +530,13 @@ export function renderAdminHTML() {
           }),
         });
         closeModal('modal-topic');
-        toast('Topik ditambahkan');
+        toast('Topic added');
       } catch (e) { toast(e.message); }
       finally { setLoading(false); }
     }
 
     async function openPostView(queueId) {
-      setLoading(true, 'Memuat detail...');
+      setLoading(true, 'Loading details...');
       try {
         const data = await api('/api/queue/' + queueId);
         const item = data.item;
@@ -558,7 +555,7 @@ export function renderAdminHTML() {
           'Status: ' + item.status +
           (item.topic_tag ? ' • Topic: ' + item.topic_tag : '') +
           (item.buffer_post_id ? ' • Buffer ID: ' + item.buffer_post_id : '') +
-          (item.published_at ? ' • Tayang: ' + item.published_at.slice(0, 16).replace('T', ' ') : '');
+          (item.published_at ? ' • Sent: ' + item.published_at.slice(0, 16).replace('T', ' ') : '');
         document.getElementById('pv-body').innerHTML =
           (item.media_url ? '<img class="preview" src="' + item.media_url + '" />' : '') +
           posts.map((p, i) => '<div class="card" style="margin-bottom:8px;background:var(--surface-2)"><div class="subtitle" style="margin-bottom:4px">Post ' + (i + 1) + ' (' + p.length + ' chars)</div><div style="white-space:pre-wrap">' + p.replace(/</g, '&lt;') + '</div></div>').join('') +
@@ -587,7 +584,7 @@ export function renderAdminHTML() {
         byDate[it.date].push(it);
       }
 
-      const monthNames = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+      const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
       const firstDay = new Date(calYear, calMonth, 1).getDay();
       const offset = (firstDay + 6) % 7;
       const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
@@ -606,10 +603,10 @@ export function renderAdminHTML() {
           }).join('') + '</div>';
       }
 
-      const dayHeaders = ['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(h => '<div class="cal-head">' + h + '</div>').join('');
+      const dayHeaders = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(h => '<div class="cal-head">' + h + '</div>').join('');
       document.getElementById('tab-jadwal').innerHTML =
         '<div class="card toolbar">' +
-          '<b>Kalender Jadwal — ' + monthNames[calMonth] + ' ' + calYear + '</b>' +
+          '<b>Schedule Calendar — ' + monthNames[calMonth] + ' ' + calYear + '</b>' +
           '<div class="actions"><button class="secondary" onclick="shiftMonth(-1)">&lt;</button><button class="secondary" onclick="shiftMonth(1)">&gt;</button></div>' +
         '</div>' +
         '<div class="cal-grid">' + dayHeaders + cells + '</div>';
@@ -623,31 +620,30 @@ export function renderAdminHTML() {
 
       const summaryHtml = \`
         <div class="grid-2" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
-          <div class="card"><div class="subtitle">Terkirim (SENT)</div><div style="font-size:1.4rem;font-weight:700;color:var(--success)">\${an.totals.published}</div></div>
-          <div class="card"><div class="subtitle">Terjadwal</div><div style="font-size:1.4rem;font-weight:700;color:var(--primary)">\${an.totals.scheduled}</div></div>
-          <div class="card"><div class="subtitle">Error Buffer</div><div style="font-size:1.4rem;font-weight:700;color:var(--danger)">\${an.totals.failed}</div></div>
-          <div class="card"><div class="subtitle">Project Tayang</div><div style="font-size:1.4rem;font-weight:700">\${an.totals.pushedProjects}/\${an.totals.projects}</div></div>
+          <div class="card"><div class="subtitle">Sent</div><div style="font-size:1.4rem;font-weight:700;color:var(--success)">\${an.totals.published}</div></div>
+          <div class="card"><div class="subtitle">Scheduled</div><div style="font-size:1.4rem;font-weight:700;color:var(--primary)">\${an.totals.scheduled}</div></div>
+          <div class="card"><div class="subtitle">Buffer Errors</div><div style="font-size:1.4rem;font-weight:700;color:var(--danger)">\${an.totals.failed}</div></div>
+          <div class="card"><div class="subtitle">Projects Published</div><div style="font-size:1.4rem;font-weight:700">\${an.totals.pushedProjects}/\${an.totals.projects}</div></div>
         </div>
       \`;
 
       const accountCardsHtml = '<div class="grid-2">' + (an.perAccount || []).map(a => {
         const st = statusMap[a.role] || {};
         const connBadge = a.isDisconnected === true
-          ? '<span class="badge badge-ERROR">Terputus</span>'
-          : (a.isDisconnected === false ? '<span class="badge badge-SENT">Terhubung</span>' : '');
+          ? '<span class="badge badge-ERROR">Disconnected</span>'
+          : (a.isDisconnected === false ? '<span class="badge badge-SENT">Connected</span>' : '');
         return \`
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
               <div><span class="badge badge-\${a.role}">\${a.handle}</span> \${connBadge}</div>
-              <span class="subtitle">Hari ini: <b>\${st.publishedToday || 0}/\${st.maxPerDay || 1}</b></span>
+              <span class="subtitle">Today: <b>\${st.publishedToday || 0}/\${st.maxPerDay || 1}</b></span>
             </div>
             <div class="subtitle" style="margin-top:4px">\${st.description || ''}</div>
-            <div class="subtitle" style="margin-top:4px">Sent: <b>\${a.published}</b> • Jadwal: <b>\${a.scheduled}</b> • Error: <b>\${a.failed}</b></div>
+            <div class="subtitle" style="margin-top:4px">Sent: <b>\${a.published}</b> • Scheduled: <b>\${a.scheduled}</b> • Errors: <b>\${a.failed}</b></div>
           </div>
         \`;
       }).join('') + '</div>';
 
-      // Grafik 1: Bar Chart Postingan per Akun
       const maxAcc = Math.max(1, ...(an.perAccount || []).map(a => a.published + a.scheduled + a.failed));
       const accBars = (an.perAccount || []).map(a => {
         const total = a.published + a.scheduled + a.failed;
@@ -657,28 +653,27 @@ export function renderAdminHTML() {
         return \`
           <div style="margin-bottom:8px">
             <div style="display:flex;justify-content:space-between;font-size:0.78rem;margin-bottom:2px">
-              <b>\${a.handle}</b><span class="subtitle">\${total} post</span>
+              <b>\${a.handle}</b><span class="subtitle">\${total} posts</span>
             </div>
             <div style="display:flex;height:12px;background:var(--surface-2);border-radius:4px;overflow:hidden">
               <div style="width:\${wPub}%;background:var(--success)" title="Sent: \${a.published}"></div>
-              <div style="width:\${wSch}%;background:var(--primary)" title="Terjadwal: \${a.scheduled}"></div>
-              <div style="width:\${wErr}%;background:var(--danger)" title="Error: \${a.failed}"></div>
+              <div style="width:\${wSch}%;background:var(--primary)" title="Scheduled: \${a.scheduled}"></div>
+              <div style="width:\${wErr}%;background:var(--danger)" title="Errors: \${a.failed}"></div>
             </div>
           </div>
         \`;
       }).join('');
 
-      // Grafik 2: Aktivitas Harian Bulan Ini
       const days = an.byDay || [];
       const maxDay = Math.max(1, ...days.map(d => d.published + d.scheduled + d.failed));
       const dayBars = days.length === 0
-        ? '<div class="subtitle">Belum ada aktivitas pada bulan ' + ym + '.</div>'
+        ? '<div class="subtitle">No activity recorded for ' + ym + '.</div>'
         : '<div style="display:flex;align-items:flex-end;gap:6px;height:130px;padding-top:12px;overflow-x:auto">' + days.map(d => {
             const total = d.published + d.scheduled + d.failed;
             const h = Math.max(8, Math.round((total / maxDay) * 95));
             const color = d.failed > 0 && d.published === 0 ? 'var(--danger)' : (d.published > 0 ? 'var(--success)' : 'var(--primary)');
             return \`
-              <div style="display:flex;flex-direction:column;align-items:center;min-width:28px" title="\${d.date}: \${d.published} sent, \${d.scheduled} jadwal, \${d.failed} error">
+              <div style="display:flex;flex-direction:column;align-items:center;min-width:28px" title="\${d.date}: \${d.published} sent, \${d.scheduled} scheduled, \${d.failed} errors">
                 <div style="font-size:0.7rem;color:var(--muted)">\${total}</div>
                 <div style="width:18px;height:\${h}px;background:\${color};border-radius:4px 4px 0 0"></div>
                 <div style="font-size:0.68rem;color:var(--muted);margin-top:3px">\${d.date.slice(8)}</div>
@@ -690,17 +685,17 @@ export function renderAdminHTML() {
         summaryHtml +
         accountCardsHtml +
         '<div class="grid-2">' +
-          '<div class="card"><b>Grafik Postingan per Akun</b><div class="subtitle" style="margin-bottom:10px">Hijau: Sent • Biru: Terjadwal • Merah: Error</div>' + accBars + '</div>' +
-          '<div class="card"><b>Aktivitas Harian (' + ym + ')</b><div class="subtitle" style="margin-bottom:6px">Jumlah postingan per tanggal (MYT)</div>' + dayBars + '</div>' +
+          '<div class="card"><b>Posts per Account</b><div class="subtitle" style="margin-bottom:10px">Green: Sent • Blue: Scheduled • Red: Error</div>' + accBars + '</div>' +
+          '<div class="card"><b>Daily Activity (' + ym + ')</b><div class="subtitle" style="margin-bottom:6px">Posts per date (MYT)</div>' + dayBars + '</div>' +
         '</div>' +
-        '<div class="card subtitle">Catatan Data Buffer: Status koneksi akun, status pengiriman (SENT/ERROR), dan jam tayang ditarik real-time dari Buffer API. Angka views/likes belum tersedia di Buffer Free Plan (membutuhkan scope <code>insights:read</code>).</div>';
+        '<div class="card subtitle">Buffer API Note: Account connection status, delivery state (SENT/ERROR), and timestamps are synced live from Buffer API. Post views/likes require the <code>insights:read</code> scope.</div>';
     }
 
     async function loadLogs() {
       const data = await api('/api/logs');
       const items = data.items || [];
       const errCount = items.filter(l => l.level === 'ERROR' || l.buffer_status === 'error').length;
-      const header = '<div class="card toolbar"><div><b>Log Sistem & Status Buffer</b> <span class="subtitle" style="margin-left:8px">Error: <b>' + errCount + '</b> (Klik baris postingan untuk detail)</span></div></div>';
+      const header = '<div class="card toolbar"><div><b>System & Buffer Logs</b> <span class="subtitle" style="margin-left:8px">Errors: <b>' + errCount + '</b> (Click any post log to preview)</span></div></div>';
       document.getElementById('tab-logs').innerHTML = header + items.map(l => {
         const isErr = l.level === 'ERROR' || l.buffer_status === 'error';
         const isSent = l.buffer_status === 'sent';
@@ -718,7 +713,7 @@ export function renderAdminHTML() {
               <span class="badge badge-\${badgeCls}">\${badgeTxt}</span>
               <b style="margin-left:6px">\${l.action}</b> \${l.account_role ? '<span class="subtitle">(' + l.account_role + ')</span>' : ''}
             </div>
-            <span class="subtitle">\${l.time_myt || l.created_at}\${l.queue_id ? ' • Lihat ↗' : ''}</span>
+            <span class="subtitle">\${l.time_myt || l.created_at}\${l.queue_id ? ' • View ↗' : ''}</span>
           </div>
           <div class="subtitle" style="margin-top:4px">\${l.detail}</div>
           \${errLine}

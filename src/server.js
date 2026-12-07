@@ -643,12 +643,12 @@ const server = http.createServer(async (req, res) => {
         const draft = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'DRAFT'").get(role).c;
         const appr = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'APPROVED'").get(role).c;
         const descMap = {
-          main: 'Threads Utama • Project & Authority (Sen/Rab/Jum)',
-          second: 'Threads Second #1 • Bisnis & Operasi (2x/hari)',
-          design: 'Threads Second #2 • Website Design (2x/hari)',
-          x_main: 'X Utama • Warm-Up Anti-Ban + Foto (Sel/Jum)',
-          x_system: 'X System • Business Systems Warm-Up (Sen/Kam)',
-          fb_main: 'FB Page Utama • Corporate + Foto (Sen/Rab/Jum, 2x/hari)',
+          main: 'Main Threads • Projects & Brand Authority (Mon/Wed/Fri)',
+          second: 'Threads #2 • Business & Operations (2x/day)',
+          design: 'Threads #3 • Website Design & UI/UX (2x/day)',
+          x_main: 'Main X • Safe Warm-Up + Photo (Tue/Fri)',
+          x_system: 'X #2 • Business Systems Brief (Mon/Thu)',
+          fb_main: 'Main FB Page • Corporate + Photo (Mon/Wed/Fri, 2x/day)',
         };
         return {
           role,

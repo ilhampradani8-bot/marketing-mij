@@ -514,40 +514,36 @@ async function runDailyGenerate() {
             created++;
           }
         } else {
-          const recentGBP = db
-            .prepare("SELECT planned_title FROM daily_plans WHERE account_role IN ('gbp_main', 'main', 'fb_main') ORDER BY id DESC LIMIT 20")
-            .all()
-            .map((r) => r.planned_title);
-          const seoGBP = await getRealtimeSEOContext('corporate').catch(() => ({ keywords: [], trendsMY: [] }));
-          const gbpPlans = await planDailyThemes(
+          // Prioritas 3: Murni promosi paket resmi MIJ Digital ENT (bukan postingan bebas)
+          const promoPackages = [
             {
-              recentTitles: recentGBP,
-              seoContext: seoGBP,
-              count: 1,
-              fallbackTopics: [{ id: null, title: 'Custom Business Systems & Web Development in Malaysia', angle: 'Why Malaysian SMEs choose custom-engineered systems over slow templates.' }],
-              focusArea: 'design',
+              title: 'Personal Branding Website Package (RM999)',
+              theme: 'Custom-coded personal branding website ready in 3–7 days, including free domain & cloud hosting (Year 1), 1-year free maintenance, and 50/50 milestone payment.',
             },
-            GEMINI_API_KEY
-          );
-          if (gbpPlans[0]) {
-            const pIns = db
-              .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
-              .run(myt.dateStr, 'gbp_main', gbpPlans[0].title, gbpPlans[0].theme, gbpPlans[0].seoKeywords || '', 'RUJUKAN', 'PLANNED');
-            const { posts } = await generateGoogleBusinessDraft(gbpPlans[0], GEMINI_API_KEY);
-            const check = validatePostContent({
-              accountRole: 'gbp_main',
-              channelId: CHANNELS.gbp_main.channelId,
-              posts,
-              mediaUrl: '',
-            });
-            if (check.ok) {
-              const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'gbp_main');
-              const qIns = db.prepare(
-                'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-              ).run('gbp_main', CHANNELS.gbp_main.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), '', '', 'APPROVED', scheduledFor);
-              db.prepare("UPDATE daily_plans SET status = 'QUEUED', queue_id = ? WHERE id = ?").run(Number(qIns.lastInsertRowid), Number(pIns.lastInsertRowid));
-              created++;
-            }
+            {
+              title: 'Corporate Branding Website Package (RM4,999)',
+              theme: 'High-speed custom corporate website ready in 7–14 days—zero heavy WordPress templates, built for B2B credibility, security, and 1-year free maintenance.',
+            },
+            {
+              title: 'Custom Business System Development (Booking, CRM & POS)',
+              theme: 'Purpose-built custom business systems for clinics, property agencies, and rental operators with 1-year free maintenance and flexible 50/50 payment.',
+            },
+          ];
+          const gbpCount = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = 'gbp_main'").get().c;
+          const pkg = promoPackages[gbpCount % promoPackages.length];
+          const { posts } = await generateGoogleBusinessDraft(pkg, GEMINI_API_KEY);
+          const check = validatePostContent({
+            accountRole: 'gbp_main',
+            channelId: CHANNELS.gbp_main.channelId,
+            posts,
+            mediaUrl: '',
+          });
+          if (check.ok) {
+            const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'gbp_main');
+            db.prepare(
+              'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            ).run('gbp_main', CHANNELS.gbp_main.channelId, 'manual', null, JSON.stringify(posts), '', '', 'APPROVED', scheduledFor);
+            created++;
           }
         }
       }

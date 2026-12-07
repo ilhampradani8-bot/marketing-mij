@@ -1,20 +1,18 @@
-# MIJ Digital — Threads Marketing Engine
+# MIJ Digital — Social Automation Portal (UTM 24/7)
 
-Mesin pemasaran otomatis & semi-otomatis berbasis **Cloudflare Workers + D1 + Buffer GraphQL API**, dirancang eksklusif untuk **2 akun Threads**:
+Mesin pemasaran otomatis 24/7 berbasis **Node.js v22 + `node:sqlite`** di UTM (`127.0.0.1:3060` via `marketing-mij.service`), diakses melalui Cloudflare Tunnel di `https://marketing-mij.chainasiaconnect.co.id`.
 
-- **`@mijdigital.my` (Utama — Authority):** Tayang 3x/minggu (Senin, Rabu, Jumat), Teks + Foto/Screenshot Project dari Admin Panel, wajib berwibawa tanpa *hard-selling*.
-- **`@notabisnis_mij` (Second — Promosi Aktif & Edukasi):** Tayang 2–3x/hari di jam acak (*random jitter*), 100% Text-Only, aktif mendorong ke *micro-tools* `mijdigital.my`.
+## Channel Aktif
+- **Buffer Token 1 (Threads):** `@mijdigital.my` (Main), `@notabisnis_mij` (Business), `@chainasiaconnect.co.id` (Web Design)
+- **Buffer Token 2 (FB & X):** `MIJ Digital` (Facebook Page), `@mijdigital_my` (X Main), `@systemmij` (X Business Systems)
 
 ## Dokumen
-- [`MARKETING_PLAN_THREADS.md`](./MARKETING_PLAN_THREADS.md) — Blueprint strategi bisnis & konten.
-- [`RANCANGAN_SISTEM.md`](./RANCANGAN_SISTEM.md) — Arsitektur teknis, guardrails anti-ban, & alur sistem.
+- [`RANCANGAN_SISTEM.md`](./RANCANGAN_SISTEM.md) — Arsitektur teknis aktual, pemisahan token, guardrails, & alur 2-tahap AI.
+- [`FACEBOOK_PAGE_PROMPT.md`](./FACEBOOK_PAGE_PROMPT.md) — Prompt resmi Facebook Page.
+- [`MARKETING_PLAN_THREADS.md`](./MARKETING_PLAN_THREADS.md) — Blueprint strategi awal Threads.
 
-## Deployment (Cloudflare Workers)
+## Menjalankan Lokal / Service UTM
 ```bash
-npm install
-npx wrangler d1 execute marketing-mij-db --remote --file=schema.sql
-npx wrangler d1 execute marketing-mij-db --remote --file=seed.sql
-npx wrangler secret put BUFFER_API_TOKEN
-npx wrangler secret put ADMIN_PASSWORD
-npx wrangler deploy
+sudo systemctl status marketing-mij.service
+sudo systemctl restart marketing-mij.service
 ```

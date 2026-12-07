@@ -79,14 +79,14 @@ export function checkPublishEligibility(db, item, now = new Date()) {
   const todayStartUTC = new Date(Date.parse(`${myt.dateStr}T00:00:00+08:00`)).toISOString();
 
   const publishedRows = db
-    .prepare(`SELECT published_at FROM queue WHERE account_role = ? AND status = 'PUBLISHED' AND published_at >= ? ORDER BY published_at DESC`)
+    .prepare(`SELECT COALESCE(published_at, updated_at) AS ts FROM queue WHERE account_role = ? AND status IN ('PUBLISHED', 'SCHEDULED') AND COALESCE(published_at, updated_at) >= ? ORDER BY ts DESC`)
     .all(item.account_role, todayStartUTC);
   if (publishedRows.length >= cfg.maxPerDay) {
     return { eligible: false, reason: `Kuota harian ${cfg.handle} sudah penuh (${publishedRows.length}/${cfg.maxPerDay})` };
   }
 
   if (publishedRows.length > 0) {
-    const lastTs = Date.parse(publishedRows[0].published_at);
+    const lastTs = Date.parse(publishedRows[0].ts);
     const diffMin = (now.getTime() - lastTs) / 60000;
     if (diffMin < RULES.MIN_SAME_ACCOUNT_GAP_MINUTES) {
       return {
@@ -98,11 +98,11 @@ export function checkPublishEligibility(db, item, now = new Date()) {
 
   // Cek cross-account gap antar semua akun aktif
   const lastOther = db
-    .prepare(`SELECT account_role, published_at FROM queue WHERE account_role != ? AND status = 'PUBLISHED' ORDER BY published_at DESC LIMIT 1`)
+    .prepare(`SELECT account_role, COALESCE(published_at, updated_at) AS ts FROM queue WHERE account_role != ? AND status IN ('PUBLISHED', 'SCHEDULED') ORDER BY ts DESC LIMIT 1`)
     .get(item.account_role);
 
-  if (lastOther?.published_at) {
-    const diffCross = (now.getTime() - Date.parse(lastOther.published_at)) / 60000;
+  if (lastOther?.ts) {
+    const diffCross = (now.getTime() - Date.parse(lastOther.ts)) / 60000;
     if (diffCross < RULES.MIN_CROSS_ACCOUNT_GAP_MINUTES) {
       return {
         eligible: false,

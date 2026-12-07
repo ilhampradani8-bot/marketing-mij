@@ -82,7 +82,10 @@ function computeAutoSlotISO(dateStr, slotIndex, now = new Date(), role = 'second
   } else if (role === 'ig_main') {
     windows = [[10 * 60 + 30, 13 * 60]]; // IG Utama siang
   } else if (role === 'fb_main') {
-    windows = [[12 * 60 + 45, 14 * 60 + 15]]; // FB Page Utama siang (Sen/Rab/Jum)
+    windows = [
+      [10 * 60 + 15, 12 * 60 + 30], // FB Page slot 1 (Sen/Rab/Jum)
+      [17 * 60 + 30, 20 * 60 + 15], // FB Page slot 2 (Sen/Rab/Jum)
+    ];
   } else if (role === 'x_main') {
     windows = [[15 * 60, 17 * 60 + 30]]; // X Utama sore (Sel/Jum)
   } else if (role === 'main') {
@@ -257,12 +260,14 @@ async function runDailyGenerate() {
     }
   }
 
-  // 4. Facebook Page Utama (MIJ Digital): Senin/Rabu/Jumat, 1x/hari otomatis (Project+Foto atau Corporate Authority)
+  // 4. Facebook Page Utama (MIJ Digital): Senin/Rabu/Jumat, 2x/hari otomatis (Project+Foto atau Corporate Authority)
   if (CHANNELS.fb_main.enabled && CHANNELS.fb_main.allowedDaysMYT.includes(myt.dayOfWeek)) {
-    const hasPendingFB = db
-      .prepare("SELECT id FROM queue WHERE account_role = 'fb_main' AND status IN ('DRAFT', 'APPROVED', 'SCHEDULED') LIMIT 1")
-      .get();
-    if (!hasPendingFB) {
+    const todayStartUTC = new Date(Date.parse(`${myt.dateStr}T00:00:00+08:00`)).toISOString();
+    const existingFBCount = db
+      .prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = 'fb_main' AND created_at >= ? AND status IN ('DRAFT', 'APPROVED', 'SCHEDULED', 'PUBLISHED')")
+      .get(todayStartUTC).c;
+
+    for (let fbSlot = existingFBCount; fbSlot < 2; fbSlot++) {
       const fbProj = db
         .prepare(`
           SELECT p.* FROM projects p
@@ -284,7 +289,7 @@ async function runDailyGenerate() {
           mediaUrl: fbProj.image_url || '',
         });
         if (check.ok) {
-          const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'fb_main');
+          const scheduledFor = computeAutoSlotISO(myt.dateStr, fbSlot, now, 'fb_main');
           db.prepare(
             'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
           ).run('fb_main', CHANNELS.fb_main.channelId, 'project', fbProj.id, JSON.stringify(posts), '', fbProj.image_url || '', 'APPROVED', scheduledFor);
@@ -318,7 +323,7 @@ async function runDailyGenerate() {
             mediaUrl: '',
           });
           if (check.ok) {
-            const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'fb_main');
+            const scheduledFor = computeAutoSlotISO(myt.dateStr, fbSlot, now, 'fb_main');
             const qIns = db.prepare(
               'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
             ).run('fb_main', CHANNELS.fb_main.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), '', '', 'APPROVED', scheduledFor);
@@ -597,7 +602,7 @@ const server = http.createServer(async (req, res) => {
           design: 'Threads Second #2 • Website Design (2x/hari)',
           ig_main: 'IG Utama • Nonaktif',
           x_main: 'X Utama • Warm-Up Anti-Ban + Foto (Sel/Jum)',
-          fb_main: 'FB Page Utama • Corporate + Foto (Sen/Rab/Jum)',
+          fb_main: 'FB Page Utama • Corporate + Foto (Sen/Rab/Jum, 2x/hari)',
         };
         return {
           role,

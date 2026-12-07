@@ -78,7 +78,7 @@ export const CHANNELS = {
     name: 'MIJ Digital (Facebook Page Utama)',
     channelId: '69efa7565c4c051afae62337',
     allowedDaysMYT: [1, 3, 5], // Senin, Rabu, Jumat
-    maxPerDay: 1,
+    maxPerDay: 2,
     allowMedia: true,
     requireMedia: false,
     enabled: true, // Aktif

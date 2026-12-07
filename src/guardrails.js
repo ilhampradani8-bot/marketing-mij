@@ -19,7 +19,7 @@ export function validatePostContent({ accountRole, channelId, posts, mediaUrl })
 
   const maxChars =
     cfg.service === 'twitter'
-      ? RULES.MAX_CHARS_TWITTER
+      ? (cfg.role === 'x_system' ? 270 : RULES.MAX_CHARS_TWITTER)
       : cfg.service === 'facebook'
         ? RULES.MAX_CHARS_FACEBOOK
         : RULES.MAX_CHARS_PER_POST;
@@ -27,8 +27,8 @@ export function validatePostContent({ accountRole, channelId, posts, mediaUrl })
   if (!Array.isArray(posts) || posts.length === 0) {
     errors.push('Konten posts minimal 1 segmen teks.');
   } else {
-    if (cfg.service === 'twitter' && posts.length > 1) {
-      errors.push('Akun X baru dibatasi 1 tweet tunggal (anti-spam).');
+    if (cfg.role === 'x_main' && posts.length > 1) {
+      errors.push('Akun X utama dibatasi 1 tweet tunggal (anti-spam).');
     }
     posts.forEach((p, idx) => {
       const text = String(p || '').trim();

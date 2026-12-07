@@ -66,6 +66,15 @@ export async function publishToBuffer({ token, channelId, service = 'threads', p
         type: 'post',
       },
     };
+  } else if (service === 'twitter' && cleanPosts.length > 1) {
+    input.metadata = {
+      twitter: {
+        thread: cleanPosts.map((t, idx) => ({
+          text: t,
+          assets: idx === 0 ? assets : [],
+        })),
+      },
+    };
   }
 
   const mutation = `

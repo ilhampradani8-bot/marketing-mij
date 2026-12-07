@@ -8,7 +8,7 @@ import { db, initDB, MEDIA_DIR } from './db.js';
 import { CHANNELS, getMYTParts } from './config.js';
 import { validatePostContent, checkPublishEligibility, computeJitterTimestamp } from './guardrails.js';
 import { publishToBuffer, getBufferPostStatus } from './bufferClient.js';
-import { generateMainProjectDraft, generateMainAuthorityDraft, generateInstagramProjectDraft, generateTwitterAuthorityDraft, generateTwitterProjectDraft, generateFacebookPageDraft, generateSecondTopicDraft, generateDesignTopicDraft, planDailyThemes } from './generator.js';
+import { generateMainProjectDraft, generateMainAuthorityDraft, generateInstagramProjectDraft, generateTwitterAuthorityDraft, generateTwitterProjectDraft, generateXSystemBriefDraft, generateFacebookPageDraft, generateSecondTopicDraft, generateDesignTopicDraft, planDailyThemes } from './generator.js';
 import { renderAdminHTML } from './ui.js';
 import { getRealtimeSEOContext } from './seoRealtime.js';
 
@@ -430,10 +430,12 @@ async function runDailyGenerate() {
         GEMINI_API_KEY
       );
       if (xsPlans[0]) {
+        const xsCount = db.prepare("SELECT COUNT(*) AS c FROM daily_plans WHERE account_role = 'x_system'").get().c;
+        const modCta = xsCount % 2 === 0 ? 'DISKUSI' : 'RUJUKAN';
         const pIns = db
           .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
-          .run(myt.dateStr, 'x_system', xsPlans[0].title, xsPlans[0].theme, xsPlans[0].seoKeywords || '', 'NONE', 'PLANNED');
-        const { posts } = await generateTwitterAuthorityDraft(xsPlans[0], GEMINI_API_KEY);
+          .run(myt.dateStr, 'x_system', xsPlans[0].title, xsPlans[0].theme, xsPlans[0].seoKeywords || '', modCta, 'PLANNED');
+        const { posts } = await generateXSystemBriefDraft(xsPlans[0], GEMINI_API_KEY, modCta);
         const check = validatePostContent({
           accountRole: 'x_system',
           channelId: CHANNELS.x_system.channelId,
@@ -793,6 +795,84 @@ const server = http.createServer(async (req, res) => {
       const q = url.searchParams.get('q');
       const seo = await getRealtimeSEOContext(pillar, q ? [q] : null);
       return sendJson(res, { ok: true, pillar, ...seo });
+    }
+
+    if (pathname === '/api/analytics' && req.method === 'GET') {
+      const month = url.searchParams.get('month') || getMYTParts().dateStr.slice(0, 7);
+      const monthStartUTC = new Date(Date.parse(`${month}-01T00:00:00+08:00`)).toISOString();
+
+      // Fetch live Buffer connection status for both tokens
+      const fetchOrgChannels = async (token, orgId) => {
+        if (!token) return [];
+        try {
+          const r = await fetch('https://api.buffer.com', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              query: `query { channels(input: { organizationId: "${orgId}" }) { id isDisconnected isLocked } }`,
+            }),
+            signal: AbortSignal.timeout(4000),
+          });
+          const d = await r.json();
+          return d?.data?.channels || [];
+        } catch {
+          return [];
+        }
+      };
+
+      const [ch1, ch2] = await Promise.all([
+        fetchOrgChannels(BUFFER_API_TOKEN, '69ec806c98da3108b896ca74'),
+        fetchOrgChannels(BUFFER_MAIN_SOCIAL_TOKEN, '69e9e0969b3176a8f53ad458'),
+      ]);
+      const bufMap = new Map([...ch1, ...ch2].map((c) => [c.id, c]));
+
+      const perAccount = Object.keys(CHANNELS).map((role) => {
+        const cfg = CHANNELS[role];
+        const pub = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'PUBLISHED'").get(role).c;
+        const app = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status IN ('APPROVED', 'SCHEDULED')").get(role).c;
+        const fail = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'FAILED'").get(role).c;
+        const buf = bufMap.get(cfg.channelId);
+        return {
+          role,
+          handle: cfg.handle,
+          published: pub,
+          scheduled: app,
+          failed: fail,
+          isDisconnected: buf ? Boolean(buf.isDisconnected) : null,
+        };
+      });
+
+      const rows = db
+        .prepare("SELECT status, COALESCE(published_at, scheduled_for, created_at) AS ts FROM queue WHERE COALESCE(published_at, scheduled_for, created_at) >= ?")
+        .all(monthStartUTC);
+      const byDayMap = {};
+      for (const r of rows) {
+        const d = new Date(r.ts.endsWith('Z') || r.ts.includes('+') ? r.ts : r.ts + 'Z');
+        if (Number.isNaN(d.getTime())) continue;
+        const myt = getMYTParts(d);
+        if (!myt.dateStr.startsWith(month)) continue;
+        if (!byDayMap[myt.dateStr]) byDayMap[myt.dateStr] = { date: myt.dateStr, published: 0, scheduled: 0, failed: 0 };
+        if (r.status === 'PUBLISHED') byDayMap[myt.dateStr].published++;
+        else if (r.status === 'FAILED') byDayMap[myt.dateStr].failed++;
+        else if (r.status === 'APPROVED' || r.status === 'SCHEDULED') byDayMap[myt.dateStr].scheduled++;
+      }
+      const byDay = Object.values(byDayMap).sort((a, b) => a.date.localeCompare(b.date));
+
+      const totalProj = db.prepare('SELECT COUNT(*) AS c FROM projects').get().c;
+      const pushedProj = db.prepare('SELECT COUNT(*) AS c FROM projects WHERE is_pushed = 1').get().c;
+
+      return sendJson(res, {
+        month,
+        perAccount,
+        byDay,
+        totals: {
+          published: perAccount.reduce((s, a) => s + a.published, 0),
+          scheduled: perAccount.reduce((s, a) => s + a.scheduled, 0),
+          failed: perAccount.reduce((s, a) => s + a.failed, 0),
+          projects: totalProj,
+          pushedProjects: pushedProj,
+        },
+      });
     }
 
     if (pathname === '/api/calendar' && req.method === 'GET') {

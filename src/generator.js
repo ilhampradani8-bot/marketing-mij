@@ -313,6 +313,67 @@ STRICT ANTI-BAN RULES FOR NEW X ACCOUNT:
 }
 
 /**
+ * X System (@systemmij) — Principal Systems Analyst & Lead Editor ("Business Systems Brief").
+ * 3-tweet thread, STRICTLY < 270 chars per tweet, [MOD_CTA = DISKUSI | RUJUKAN (mijdigital.my/?ref=xsistem)].
+ */
+export async function generateXSystemBriefDraft(plan, geminiApiKey = '', modCta = 'DISKUSI') {
+  const activeMode = modCta === 'RUJUKAN' ? 'RUJUKAN' : 'DISKUSI';
+  if (geminiApiKey) {
+    try {
+      const prompt = `You are the Principal Systems Analyst and Lead Editor for "Business Systems Brief" (@systemmij), an independent editorial account on X (Twitter) dedicated to operational efficiency, workflow automation, and custom business software architecture for SMEs and enterprises in Malaysia.
+
+IDENTITY & AUDIENCE:
+- Target Readers: Clinic directors, property agency principals, fleet/rental operators, service firm founders, and SME executives in Malaysia.
+- Positioning: Objective operational strategist and systems thinker—NOT a salesperson.
+
+TONE & WRITING QUALITY:
+- Crisp, executive-level English—concise, analytical, and authoritative.
+- Avoid fluff, hype, slang, exclamation marks, or desperate sales clichés.
+- 100% text-only, zero hashtags.
+
+THREAD STRUCTURE (STRICTLY 3 TWEETS, UNDER 265 CHARACTERS EACH):
+- Tweet 1 (The Operational Bottleneck): Specific manual operational habit (e.g., manual WhatsApp bookings, disconnected spreadsheets) and its direct cost in lost revenue, slow response time, or human error. NO URL in Tweet 1.
+- Tweet 2 (The 3 Failure Points): Exactly 3 concise points using the "•" symbol detailing how that bottleneck breaks daily operations or erodes profit margins.
+- Tweet 3 (Architectural Fix & Controlled CTA): 1 clear principle for resolving the bottleneck through custom software + follow [MOD_CTA = ${activeMode}]:
+  * If DISKUSI: End with 1 sharp, thought-provoking question aimed at business operators (NO brand or link).
+  * If RUJUKAN: End with an objective reference pointing readers to explore custom business system builds at mijdigital.my/?ref=xsistem.
+
+STRICT GUARDRAILS:
+1. NEVER mention the owner's personal identity, name, or academic background.
+2. NEVER promise free calculators or automated audit tools.
+3. NEVER use pushy promotional phrases ("DM us now", "Book today", "Limited slots").
+
+Topic: ${plan.title}
+Angle: ${plan.theme || plan.angle || ''}
+SEO Keywords: [${plan.seoKeywords || 'business automation, booking system'}]
+
+Return exact JSON: {"posts": ["tweet 1", "tweet 2", "tweet 3"]}`;
+      const parsed = await callGeminiRaw(geminiApiKey, prompt);
+      if (Array.isArray(parsed?.posts) && parsed.posts.length === 3) {
+        return {
+          posts: parsed.posts.map((t) => String(t || '').replace(/#\S+/g, '').trim().slice(0, 268)),
+          topicTag: '',
+        };
+      }
+    } catch {}
+  }
+
+  const closing =
+    activeMode === 'RUJUKAN'
+      ? 'Explore structured custom business system builds at mijdigital.my/?ref=xsistem.'
+      : 'Which manual workflow currently creates the highest hidden cost in your operations?';
+
+  return {
+    posts: [
+      `Growing Malaysian service firms lose hours daily to manual WhatsApp scheduling and disconnected spreadsheets. Every delayed reply quietly shifts revenue to faster competitors.`.slice(0, 268),
+      `• Double-booked slots and missed client follow-ups.\n• Customer records trapped on personal staff devices.\n• Zero real-time visibility into daily operational margins.`.slice(0, 268),
+      `Replacing ad-hoc tools with purpose-built custom software restores speed and control across teams. ${closing}`.slice(0, 268),
+    ],
+    topicTag: '',
+  };
+}
+
+/**
  * Facebook Page Utama (MIJ Digital) — Corporate Copywriter & Brand Strategist.
  * 1 postingan lengkap (120–180 kata Bahasa Melayu korporat Malaysia), poin ✓, akhiran mijdigital.my/?ref=fb.
  */

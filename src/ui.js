@@ -198,6 +198,7 @@ export function renderAdminHTML() {
       </div>
       <button class="nav-btn active" data-tab="projects" onclick="switchTab('projects')">Project</button>
       <button class="nav-btn" data-tab="jadwal" onclick="switchTab('jadwal')">Jadwal</button>
+      <button class="nav-btn" data-tab="analitik" onclick="switchTab('analitik')">Analitik</button>
       <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Log</button>
     </aside>
 
@@ -218,16 +219,16 @@ export function renderAdminHTML() {
         </div>
       </header>
 
-      <div class="grid-2" id="stats-grid"></div>
-
       <div id="top-tabs" class="tabs">
         <button class="nav-btn active" data-tab="projects" onclick="switchTab('projects')">Project</button>
         <button class="nav-btn" data-tab="jadwal" onclick="switchTab('jadwal')">Jadwal</button>
+        <button class="nav-btn" data-tab="analitik" onclick="switchTab('analitik')">Analitik</button>
         <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Log</button>
       </div>
 
       <div id="tab-projects"></div>
       <div id="tab-jadwal" class="hidden"></div>
+      <div id="tab-analitik" class="hidden"></div>
       <div id="tab-logs" class="hidden"></div>
     </div>
   </div>
@@ -413,7 +414,7 @@ export function renderAdminHTML() {
     }
 
     function switchTab(name) {
-      ['projects', 'jadwal', 'logs'].forEach(t => {
+      ['projects', 'jadwal', 'analitik', 'logs'].forEach(t => {
         document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
       });
       document.querySelectorAll('.nav-btn').forEach(b => {
@@ -431,19 +432,8 @@ export function renderAdminHTML() {
         document.getElementById('login-view').classList.add('hidden');
         document.getElementById('app-view').classList.remove('hidden');
         applyNavMode(localStorage.getItem(MODE_KEY) || 'tab');
-        document.getElementById('myt-clock').textContent = status.mytNow + ' • Mesin UTM 24/7 (Threads + FB + X)';
-
-        document.getElementById('stats-grid').innerHTML = status.accounts.filter(a => a.enabled !== false).map(a => \`
-          <div class="card">
-            <div style="display:flex;justify-content:space-between;align-items:center">
-              <span class="badge badge-\${a.role}">\${a.handle}</span>
-              <span class="subtitle">Hari ini: <b>\${a.publishedToday}/\${a.maxPerDay}</b> • Terjadwal: <b>\${a.approvedCount}</b></span>
-            </div>
-            <div class="subtitle" style="margin-top:4px">\${a.description}</div>
-          </div>
-        \`).join('');
-
-        await Promise.all([loadPushedProjects(), loadCalendar(), loadLogs()]);
+        document.getElementById('myt-clock').textContent = status.mytNow + ' • Mesin UTM 24/7 (6 Akun Aktif)';
+        await Promise.all([loadPushedProjects(), loadCalendar(), loadAnalytics(status), loadLogs()]);
       } catch (e) {
         if (e.message !== 'Unauthorized') toast(e.message);
       } finally {
@@ -623,6 +613,87 @@ export function renderAdminHTML() {
           '<div class="actions"><button class="secondary" onclick="shiftMonth(-1)">&lt;</button><button class="secondary" onclick="shiftMonth(1)">&gt;</button></div>' +
         '</div>' +
         '<div class="cal-grid">' + dayHeaders + cells + '</div>';
+    }
+
+    async function loadAnalytics(statusData) {
+      const ym = calYear + '-' + String(calMonth + 1).padStart(2, '0');
+      const an = await api('/api/analytics?month=' + ym);
+      const statusMap = {};
+      for (const a of (statusData?.accounts || [])) statusMap[a.role] = a;
+
+      const summaryHtml = \`
+        <div class="grid-2" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
+          <div class="card"><div class="subtitle">Terkirim (SENT)</div><div style="font-size:1.4rem;font-weight:700;color:var(--success)">\${an.totals.published}</div></div>
+          <div class="card"><div class="subtitle">Terjadwal</div><div style="font-size:1.4rem;font-weight:700;color:var(--primary)">\${an.totals.scheduled}</div></div>
+          <div class="card"><div class="subtitle">Error Buffer</div><div style="font-size:1.4rem;font-weight:700;color:var(--danger)">\${an.totals.failed}</div></div>
+          <div class="card"><div class="subtitle">Project Tayang</div><div style="font-size:1.4rem;font-weight:700">\${an.totals.pushedProjects}/\${an.totals.projects}</div></div>
+        </div>
+      \`;
+
+      const accountCardsHtml = '<div class="grid-2">' + (an.perAccount || []).map(a => {
+        const st = statusMap[a.role] || {};
+        const connBadge = a.isDisconnected === true
+          ? '<span class="badge badge-ERROR">Terputus</span>'
+          : (a.isDisconnected === false ? '<span class="badge badge-SENT">Terhubung</span>' : '');
+        return \`
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+              <div><span class="badge badge-\${a.role}">\${a.handle}</span> \${connBadge}</div>
+              <span class="subtitle">Hari ini: <b>\${st.publishedToday || 0}/\${st.maxPerDay || 1}</b></span>
+            </div>
+            <div class="subtitle" style="margin-top:4px">\${st.description || ''}</div>
+            <div class="subtitle" style="margin-top:4px">Sent: <b>\${a.published}</b> • Jadwal: <b>\${a.scheduled}</b> • Error: <b>\${a.failed}</b></div>
+          </div>
+        \`;
+      }).join('') + '</div>';
+
+      // Grafik 1: Bar Chart Postingan per Akun
+      const maxAcc = Math.max(1, ...(an.perAccount || []).map(a => a.published + a.scheduled + a.failed));
+      const accBars = (an.perAccount || []).map(a => {
+        const total = a.published + a.scheduled + a.failed;
+        const wPub = Math.round((a.published / maxAcc) * 100);
+        const wSch = Math.round((a.scheduled / maxAcc) * 100);
+        const wErr = Math.round((a.failed / maxAcc) * 100);
+        return \`
+          <div style="margin-bottom:8px">
+            <div style="display:flex;justify-content:space-between;font-size:0.78rem;margin-bottom:2px">
+              <b>\${a.handle}</b><span class="subtitle">\${total} post</span>
+            </div>
+            <div style="display:flex;height:12px;background:var(--surface-2);border-radius:4px;overflow:hidden">
+              <div style="width:\${wPub}%;background:var(--success)" title="Sent: \${a.published}"></div>
+              <div style="width:\${wSch}%;background:var(--primary)" title="Terjadwal: \${a.scheduled}"></div>
+              <div style="width:\${wErr}%;background:var(--danger)" title="Error: \${a.failed}"></div>
+            </div>
+          </div>
+        \`;
+      }).join('');
+
+      // Grafik 2: Aktivitas Harian Bulan Ini
+      const days = an.byDay || [];
+      const maxDay = Math.max(1, ...days.map(d => d.published + d.scheduled + d.failed));
+      const dayBars = days.length === 0
+        ? '<div class="subtitle">Belum ada aktivitas pada bulan ' + ym + '.</div>'
+        : '<div style="display:flex;align-items:flex-end;gap:6px;height:130px;padding-top:12px;overflow-x:auto">' + days.map(d => {
+            const total = d.published + d.scheduled + d.failed;
+            const h = Math.max(8, Math.round((total / maxDay) * 95));
+            const color = d.failed > 0 && d.published === 0 ? 'var(--danger)' : (d.published > 0 ? 'var(--success)' : 'var(--primary)');
+            return \`
+              <div style="display:flex;flex-direction:column;align-items:center;min-width:28px" title="\${d.date}: \${d.published} sent, \${d.scheduled} jadwal, \${d.failed} error">
+                <div style="font-size:0.7rem;color:var(--muted)">\${total}</div>
+                <div style="width:18px;height:\${h}px;background:\${color};border-radius:4px 4px 0 0"></div>
+                <div style="font-size:0.68rem;color:var(--muted);margin-top:3px">\${d.date.slice(8)}</div>
+              </div>
+            \`;
+          }).join('') + '</div>';
+
+      document.getElementById('tab-analitik').innerHTML =
+        summaryHtml +
+        accountCardsHtml +
+        '<div class="grid-2">' +
+          '<div class="card"><b>Grafik Postingan per Akun</b><div class="subtitle" style="margin-bottom:10px">Hijau: Sent • Biru: Terjadwal • Merah: Error</div>' + accBars + '</div>' +
+          '<div class="card"><b>Aktivitas Harian (' + ym + ')</b><div class="subtitle" style="margin-bottom:6px">Jumlah postingan per tanggal (MYT)</div>' + dayBars + '</div>' +
+        '</div>' +
+        '<div class="card subtitle">Catatan Data Buffer: Status koneksi akun, status pengiriman (SENT/ERROR), dan jam tayang ditarik real-time dari Buffer API. Angka views/likes belum tersedia di Buffer Free Plan (membutuhkan scope <code>insights:read</code>).</div>';
     }
 
     async function loadLogs() {

@@ -1,0 +1,110 @@
+import { getRealtimeSEOContext } from '../seoRealtime.js';
+import { callGeminiWithRotation } from './geminiClient.js';
+import { listStyles } from './styles.js';
+import { videoDb } from './videoDb.js';
+
+/**
+ * Mesin Pembuat Ide Video Organik (SEO Real-Time + Anti-Duplikat + Analogi Orang Awam).
+ * Sepenuhnya terpisah dari daily_plans Threads/FB/X agar tidak saling mengganggu.
+ */
+const VIDEO_PILLAR_TOPICS = [
+  { pillar: 'booking', style: 'midcentury-toon', focus: 'Online Booking & Automated Appointment Scheduling vs Manual WhatsApp Chaos', seeds: ['online booking system small business', 'appointment scheduling software', 'automated booking website'] },
+  { pillar: 'security', style: 'assembly-line-diagram', focus: 'How Website Security, SSL, & Automated Backups Protect Business Data Step-by-Step', seeds: ['small business website security', 'protect customer data online', 'website hacked prevention'] },
+  { pillar: 'crm', style: 'midcentury-toon', focus: 'Replacing Messy Paper Notes & Spreadsheets with a Simple Custom Dashboard', seeds: ['custom business dashboard', 'replace spreadsheets business app', 'small business crm system'] },
+  { pillar: 'mobile', style: 'assembly-line-diagram', focus: 'How a Mobile-First Storefront Turns Visitors Into Instant WhatsApp Orders', seeds: ['mobile friendly business website', 'whatsapp order website', 'ecommerce mobile conversion'] },
+  { pillar: 'speed', style: 'midcentury-toon', focus: 'Fast Custom Code vs Bloated Slow Website Templates', seeds: ['website speed optimization', 'custom website vs template', 'fast loading business site'] },
+];
+
+export async function generateOrganicVideoIdeas({
+  count = 3,
+  pillar = 'auto',
+  language = 'en',
+  geminiApiKey = '',
+} = {}) {
+  const recentRows = videoDb
+    .prepare('SELECT title, seo_keyword FROM video_ideas ORDER BY id DESC LIMIT 50')
+    .all();
+  const recentTitles = recentRows.map((r) => r.title);
+  const recentKeywords = [...new Set(recentRows.map((r) => r.seo_keyword).filter(Boolean))];
+
+  const chosenPillar = pillar === 'auto'
+    ? VIDEO_PILLAR_TOPICS[recentRows.length % VIDEO_PILLAR_TOPICS.length]
+    : (VIDEO_PILLAR_TOPICS.find((p) => p.pillar === pillar) || VIDEO_PILLAR_TOPICS[0]);
+
+  const seo = await getRealtimeSEOContext(chosenPillar.pillar, chosenPillar.seeds);
+
+  const styles = listStyles();
+  const styleChoices = styles
+    .filter((s) => !s.name.includes('✦'))
+    .slice(0, 35)
+    .map((s) => `${s.id} (${s.name})`)
+    .join(', ');
+
+  const langText = language === 'ms' ? 'Bahasa Melayu Malaysia' : language === 'en' ? 'English' : 'Bahasa Indonesia';
+
+  const prompt = `Kamu adalah Content Strategist YouTube Shorts & Video Feed untuk MIJ Digital (jasa website custom & sistem bisnis).
+Buat ${count} ide video edukasi/cerita **khusus untuk orang awam & pemilik bisnis** (bukan developer) berbasis kata kunci SEO real-time berikut:
+
+Fokus Tema Wajib Hari Ini: ${chosenPillar.focus}
+Kata Kunci SEO Suggest: ${(seo.suggestions || []).slice(0, 12).join(' | ')}
+Topik Trending: ${(seo.trends || []).slice(0, 8).join(' | ')}
+Ide Terbaru yang SUDAH PERNAH DIBUAT (DILARANG DUPLIKAT ATAU MIRIP): ${recentTitles.slice(0, 15).join(' ; ') || 'Belum ada'}
+Keyword yang SUDAH DIPAKAI (DILARANG PAKAI LAGI): ${recentKeywords.slice(0, 10).join(' | ') || 'Belum ada'}
+
+Style Video Lemo-Opuscar yang tersedia: ${styleChoices}
+
+Aturan Wajib:
+1. Bahasa: ${langText}.
+2. Setiap ide harus berupa **cerita pendek / analogi dunia nyata** yang langsung nyambung dengan masalah pemilik usaha (mis. toko sepi, pembeli kabur, booking berantakan, website lemot, keamanan toko online).
+3. Gunakan \`styleId\`: \`"${chosenPillar.style}"\` (rotasi otomatis antara \`midcentury-toon\` dan \`assembly-line-diagram\`).
+4. Kembalikan JSON persis:
+{
+  "ideas": [
+    {
+      "title": "Judul ide video yang menarik & ramah orang awam",
+      "hookAngle": "Hook 3 detik pertama yang bikin penasaran",
+      "laymanAnalogy": "Analogi benda/situasi sehari-hari yang dipakai",
+      "seoKeyword": "1 kata kunci SEO utama dari daftar di atas",
+      "styleId": "midcentury-toon"
+    }
+  ]
+}`;
+
+  const parsed = await callGeminiWithRotation({
+    apiKey: geminiApiKey,
+    prompt,
+    json: true,
+    temperature: 0.75,
+  });
+
+  const ideas = Array.isArray(parsed?.ideas) ? parsed.ideas : [];
+  const insert = videoDb.prepare(`
+    INSERT INTO video_ideas (title, hook_angle, layman_analogy, seo_keyword, style_id, language, status)
+    VALUES (?, ?, ?, ?, ?, ?, 'NEW')
+  `);
+
+  const saved = [];
+  for (const item of ideas.slice(0, count)) {
+    const title = String(item.title || '').trim();
+    if (!title) continue;
+    const info = insert.run(
+      title,
+      String(item.hookAngle || '').trim(),
+      String(item.laymanAnalogy || '').trim(),
+      String(item.seoKeyword || seo.suggestions?.[0] || '').trim(),
+      String(item.styleId || 'midcentury-toon').trim(),
+      language
+    );
+    saved.push({
+      id: Number(info.lastInsertRowid),
+      title,
+      hook_angle: String(item.hookAngle || '').trim(),
+      layman_analogy: String(item.laymanAnalogy || '').trim(),
+      seo_keyword: String(item.seoKeyword || '').trim(),
+      style_id: String(item.styleId || 'midcentury-toon').trim(),
+      status: 'NEW',
+    });
+  }
+
+  return { ok: true, count: saved.length, seoSource: seo.source, ideas: saved };
+}

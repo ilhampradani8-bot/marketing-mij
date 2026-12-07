@@ -199,6 +199,7 @@ export function renderAdminHTML() {
       <button class="nav-btn" data-tab="contents" onclick="switchTab('contents')">Content</button>
       <button class="nav-btn" data-tab="jadwal" onclick="switchTab('jadwal')">Schedule</button>
       <button class="nav-btn" data-tab="analitik" onclick="switchTab('analitik')">Analytics</button>
+      <button class="nav-btn" data-tab="youtube" onclick="switchTab('youtube')">YouTube</button>
       <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Logs</button>
     </aside>
 
@@ -224,6 +225,7 @@ export function renderAdminHTML() {
         <button class="nav-btn" data-tab="contents" onclick="switchTab('contents')">Content</button>
         <button class="nav-btn" data-tab="jadwal" onclick="switchTab('jadwal')">Schedule</button>
         <button class="nav-btn" data-tab="analitik" onclick="switchTab('analitik')">Analytics</button>
+        <button class="nav-btn" data-tab="youtube" onclick="switchTab('youtube')">YouTube</button>
         <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Logs</button>
       </div>
 
@@ -231,6 +233,7 @@ export function renderAdminHTML() {
       <div id="tab-contents" class="hidden"></div>
       <div id="tab-jadwal" class="hidden"></div>
       <div id="tab-analitik" class="hidden"></div>
+      <div id="tab-youtube" class="hidden"></div>
       <div id="tab-logs" class="hidden"></div>
     </div>
   </div>
@@ -450,7 +453,7 @@ export function renderAdminHTML() {
     }
 
     function switchTab(name) {
-      ['projects', 'contents', 'jadwal', 'analitik', 'logs'].forEach(t => {
+      ['projects', 'contents', 'jadwal', 'analitik', 'youtube', 'logs'].forEach(t => {
         document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
       });
       document.querySelectorAll('.nav-btn').forEach(b => {
@@ -468,8 +471,8 @@ export function renderAdminHTML() {
         document.getElementById('login-view').classList.add('hidden');
         document.getElementById('app-view').classList.remove('hidden');
         applyNavMode(localStorage.getItem(MODE_KEY) || 'tab');
-        document.getElementById('myt-clock').textContent = status.mytNow + ' • UTM 24/7 Engine (7 Active Accounts)';
-        await Promise.all([loadPushedProjects(), loadContents(), loadCalendar(), loadAnalytics(status), loadLogs()]);
+        document.getElementById('myt-clock').textContent = status.mytNow + ' • UTM 24/7 Engine (8 Active Accounts incl. YT)';
+        await Promise.all([loadPushedProjects(), loadContents(), loadCalendar(), loadAnalytics(status), loadYouTube(), loadLogs()]);
       } catch (e) {
         if (e.message !== 'Unauthorized') toast(e.message);
       } finally {
@@ -687,6 +690,7 @@ export function renderAdminHTML() {
           x_system: '@systemmij (X)',
           fb_main: 'MIJ Digital (FB)',
           gbp_main: 'MIJ Digital ENT (GBP)',
+          yt_main: 'MIJ Digital (YouTube Shorts)',
         };
         document.getElementById('pv-title').textContent =
           (handleMap[item.account_role] || item.account_role) + ' • #' + item.id;
@@ -828,6 +832,51 @@ export function renderAdminHTML() {
           '<div class="card"><b>Daily Activity (' + ym + ')</b><div class="subtitle" style="margin-bottom:6px">Posts per date (MYT)</div>' + dayBars + '</div>' +
         '</div>' +
         '<div class="card subtitle">Buffer API Note: Account connection status, delivery state (SENT/ERROR), and timestamps are synced live from Buffer API. Post views/likes require the <code>insights:read</code> scope.</div>';
+    }
+
+    async function loadYouTube() {
+      try {
+        const [ideasRes, jobsRes] = await Promise.all([api('/api/video/ideas'), api('/api/video/jobs')]);
+        const ideas = ideasRes.items || [];
+        const jobs = jobsRes.items || [];
+        const topCard = '<div class="card"><div class="row-between"><div><h3 style="margin:0">YouTube Shorts Studio (MIJ Digital)</h3><div class="subtitle">Isolated Video Engine (marketing-mij-video.service) • English Shorts • Real-Time SEO + Anti-Duplicate</div></div><button onclick="genVideoIdeas()">+ Generate 2 SEO Ideas</button></div></div>';
+
+        const jobsHtml = '<div class="card"><h3 style="margin-top:0">Rendered Videos & Shorts (' + jobs.length + ')</h3>' + (jobs.length === 0 ? '<div class="subtitle">No rendered videos yet.</div>' : jobs.map(j => {
+          const badge = j.status === 'PUBLISHED' ? '<span class="badge badge-PUBLISHED">PUBLISHED</span>' : '<span class="badge badge-APPROVED">' + j.status + '</span>';
+          const pushBtn = j.status === 'READY' ? '<button onclick="pushJobToYT(' + j.id + ')">Push YT Shorts</button>' : '';
+          return '<div class="card" style="background:var(--surface-2);margin-bottom:8px"><div class="row-between"><div><b>' + j.title.replace(/</g, '&lt;') + '</b> ' + badge + '<div class="subtitle">Style: ' + j.style_id + ' • ' + Math.round(j.duration_sec) + 's' + (j.youtube_post_id ? ' • Buffer ID: ' + j.youtube_post_id : '') + '</div></div><div class="actions"><a href="' + j.watch_url + '" target="_blank"><button class="secondary">Watch</button></a>' + pushBtn + '</div></div><div style="font-size:0.82rem;margin-top:6px;white-space:pre-wrap;color:var(--muted)">' + (j.caption_text || '').replace(/</g, '&lt;') + '</div></div>';
+        }).join('')) + '</div>';
+
+        const ideasHtml = '<div class="card"><h3 style="margin-top:0">Organic SEO Video Ideas (' + ideas.length + ')</h3>' + (ideas.length === 0 ? '<div class="subtitle">No ideas yet.</div>' : ideas.map(i => '<div style="padding:8px 0;border-bottom:1px solid var(--border)"><div class="row-between"><b>' + i.title.replace(/</g, '&lt;') + '</b><span class="badge">' + i.style_id + ' · ' + i.status + '</span></div><div class="subtitle">SEO: ' + (i.seo_keyword || '-') + ' • ' + (i.layman_analogy || '').replace(/</g, '&lt;') + '</div></div>').join('')) + '</div>';
+
+        document.getElementById('tab-youtube').innerHTML = topCard + jobsHtml + ideasHtml;
+      } catch (e) {
+        document.getElementById('tab-youtube').innerHTML = '<div class="card">Error loading YouTube tab: ' + e.message + '</div>';
+      }
+    }
+
+    async function genVideoIdeas() {
+      setLoading(true, 'Generating organic SEO video ideas...');
+      try {
+        await api('/api/video/ideas/generate', { method: 'POST', body: JSON.stringify({ count: 2, language: 'en' }) });
+        toast('2 new SEO video ideas generated');
+        await loadYouTube();
+      } catch (e) { toast(e.message); } finally { setLoading(false); }
+    }
+
+    async function pushJobToYT(jobRowId) {
+      setLoading(true, 'Pushing to YouTube Shorts via Buffer...');
+      try {
+        const jobsRes = await api('/api/video/jobs');
+        const job = (jobsRes.items || []).find(x => x.id === jobRowId);
+        if (!job) throw new Error('Video job not found');
+        await api('/api/video/publish-youtube', {
+          method: 'POST',
+          body: JSON.stringify({ mediaUrl: job.video_url, title: job.caption_title, caption: job.caption_text }),
+        });
+        toast('Pushed to YouTube Shorts!');
+        await loadYouTube();
+      } catch (e) { toast(e.message); } finally { setLoading(false); }
     }
 
     async function loadLogs() {

@@ -6,7 +6,7 @@ const BUFFER_API_URL = 'https://api.buffer.com';
  * Mengirim postingan ke Buffer GraphQL API (CreatePostInput).
  * Mendukung Threads (single/thread + topic + image), Instagram (wajib image), Facebook Page, dan X/Twitter.
  */
-export async function publishToBuffer({ token, channelId, service = 'threads', posts, mediaUrl = '', topicTag = '' }) {
+export async function publishToBuffer({ token, channelId, service = 'threads', posts, mediaUrl = '', topicTag = '', videoTitle = '' }) {
   if (!token) {
     throw new Error('Buffer API token belum dikonfigurasi.');
   }
@@ -21,11 +21,13 @@ export async function publishToBuffer({ token, channelId, service = 'threads', p
 
   const assets = [];
   if (mediaUrl && String(mediaUrl).trim() !== '') {
-    assets.push({
-      image: {
-        url: String(mediaUrl).trim(),
-      },
-    });
+    const cleanUrl = String(mediaUrl).trim();
+    const isVideo = /\.(mp4|mov|webm)(\?|$)/i.test(cleanUrl);
+    assets.push(
+      isVideo
+        ? { video: { url: cleanUrl } }
+        : { image: { url: cleanUrl } }
+    );
   }
 
   const input = {
@@ -85,6 +87,17 @@ export async function publishToBuffer({ token, channelId, service = 'threads', p
         },
       },
     };
+  } else if (service === 'youtube') {
+    input.metadata = {
+      youtube: {
+        title: String(videoTitle || cleanPosts[0].split('\n')[0] || 'MIJ Digital').slice(0, 95),
+        type: 'short',
+        categoryId: '28',
+        privacy: 'public',
+        madeForKids: false,
+        notifySubscribers: true,
+      },
+    };
   }
 
   const mutation = `
@@ -102,6 +115,15 @@ export async function publishToBuffer({ token, channelId, service = 'threads', p
           }
         }
         ... on MutationError {
+          message
+        }
+        ... on InvalidInputError {
+          message
+        }
+        ... on LimitReachedError {
+          message
+        }
+        ... on UnexpectedError {
           message
         }
       }
@@ -127,7 +149,7 @@ export async function publishToBuffer({ token, channelId, service = 'threads', p
   }
 
   const result = data?.data?.createPost;
-  if (!result || result.__typename === 'MutationError') {
+  if (!result || !result.post) {
     throw new Error(`Buffer createPost gagal: ${result?.message || JSON.stringify(data)}`);
   }
 

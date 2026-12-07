@@ -11,6 +11,9 @@ import { publishToBuffer, getBufferPostStatus } from './bufferClient.js';
 import { generateMainProjectDraft, generateMainAuthorityDraft, generateInstagramProjectDraft, generateTwitterAuthorityDraft, generateTwitterProjectDraft, generateXSystemBriefDraft, generateFacebookPageDraft, generateGoogleBusinessDraft, generateSecondTopicDraft, generateDesignTopicDraft, planDailyThemes } from './generator.js';
 import { renderAdminHTML } from './ui.js';
 import { getRealtimeSEOContext } from './seoRealtime.js';
+import { generateAutoVideo, listStyles } from './video/index.js';
+import { initVideoDB, videoDb } from './video/videoDb.js';
+import { generateOrganicVideoIdeas } from './video/ideaEngine.js';
 
 function loadEnvFile(envPath = '/root/marketing-mij/.env') {
   if (!fs.existsSync(envPath)) return;
@@ -28,6 +31,7 @@ function loadEnvFile(envPath = '/root/marketing-mij/.env') {
 
 loadEnvFile();
 initDB();
+initVideoDB();
 
 const PORT = Number(process.env.PORT || 3060);
 const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || 'https://marketing-mij.chainasiaconnect.co.id').replace(/\/$/, '');
@@ -685,6 +689,8 @@ const MIME_MAP = {
   jpeg: 'image/jpeg',
   webp: 'image/webp',
   gif: 'image/gif',
+  mp4: 'video/mp4',
+  srt: 'text/plain; charset=utf-8',
 };
 
 const server = http.createServer(async (req, res) => {
@@ -696,7 +702,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, { ok: true, service: 'marketing-mij-utm', mytNow: getMYTParts().isoMYT });
     }
 
-    if (pathname.startsWith('/media/') && req.method === 'GET') {
+    if (pathname.startsWith('/media/') && (req.method === 'GET' || req.method === 'HEAD')) {
       const key = path.basename(pathname.slice('/media/'.length));
       const filePath = path.join(MEDIA_DIR, key);
       if (!fs.existsSync(filePath)) {
@@ -704,11 +710,79 @@ const server = http.createServer(async (req, res) => {
         return res.end('Not Found');
       }
       const ext = path.extname(key).slice(1).toLowerCase();
+      const contentType = MIME_MAP[ext] || 'application/octet-stream';
+      const stat = fs.statSync(filePath);
+      const corsHeaders = { 'Access-Control-Allow-Origin': '*' };
+      if (req.method === 'HEAD') {
+        res.writeHead(200, {
+          ...corsHeaders,
+          'Content-Type': contentType,
+          'Content-Length': stat.size,
+          'Accept-Ranges': 'bytes',
+          'Cache-Control': 'public, max-age=31536000',
+        });
+        return res.end();
+      }
+      const range = req.headers.range;
+      if (range) {
+        const parts = range.replace(/bytes=/, '').split('-');
+        const start = parseInt(parts[0], 10);
+        const end = parts[1] ? parseInt(parts[1], 10) : stat.size - 1;
+        const chunkSize = end - start + 1;
+        res.writeHead(206, {
+          ...corsHeaders,
+          'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+          'Accept-Ranges': 'bytes',
+          'Content-Length': chunkSize,
+          'Content-Type': contentType,
+          'Cache-Control': 'public, max-age=31536000',
+        });
+        return fs.createReadStream(filePath, { start, end }).pipe(res);
+      }
       res.writeHead(200, {
-        'Content-Type': MIME_MAP[ext] || 'application/octet-stream',
+        ...corsHeaders,
+        'Content-Type': contentType,
+        'Content-Length': stat.size,
+        'Accept-Ranges': 'bytes',
         'Cache-Control': 'public, max-age=31536000',
       });
       return fs.createReadStream(filePath).pipe(res);
+    }
+
+    if (pathname.startsWith('/watch/') && req.method === 'GET') {
+      const key = path.basename(pathname.slice('/watch/'.length));
+      const filePath = path.join(MEDIA_DIR, key);
+      if (!fs.existsSync(filePath)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        return res.end('Video not found');
+      }
+      const safeKey = key.replace(/[^a-zA-Z0-9._-]/g, '');
+      const mediaUrl = `/media/${encodeURIComponent(safeKey)}`;
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(`<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Preview Video — ${safeKey}</title>
+<style>
+  body { margin: 0; background: #090d16; color: #f8fafc; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; }
+  .card { max-width: 960px; width: 100%; background: #111827; border: 1px solid #1f2937; border-radius: 16px; padding: 16px; box-shadow: 0 20px 50px rgba(0,0,0,0.45); }
+  video { width: 100%; max-height: 78vh; border-radius: 12px; background: #000; display: block; }
+  .meta { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: #94a3b8; }
+  a.btn { color: #38bdf8; text-decoration: none; font-weight: 600; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <video src="${mediaUrl}" controls autoplay playsinline></video>
+    <div class="meta">
+      <span>${safeKey}</span>
+      <a class="btn" href="${mediaUrl}" download>Download MP4</a>
+    </div>
+  </div>
+</body>
+</html>`);
     }
 
     if (pathname === '/' && req.method === 'GET') {
@@ -726,6 +800,68 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname.startsWith('/api/')) {
       if (!isAuthorized(req)) return sendJson(res, { error: 'Unauthorized' }, 401);
+    }
+
+    if (pathname === '/api/video/styles' && req.method === 'GET') {
+      return sendJson(res, { styles: listStyles() });
+    }
+
+    if (pathname === '/api/video/ideas' && req.method === 'GET') {
+      const items = videoDb.prepare('SELECT * FROM video_ideas ORDER BY id DESC LIMIT 50').all();
+      return sendJson(res, { items });
+    }
+
+    if (pathname === '/api/video/ideas/generate' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const out = await generateOrganicVideoIdeas({
+        count: Number(body.count || 3),
+        pillar: body.pillar || 'default',
+        language: body.language || 'en',
+        geminiApiKey: GEMINI_API_KEY,
+      });
+      return sendJson(res, out);
+    }
+
+    if (pathname === '/api/video/jobs' && req.method === 'GET') {
+      const items = videoDb.prepare('SELECT * FROM video_jobs ORDER BY id DESC LIMIT 50').all();
+      return sendJson(res, { items });
+    }
+
+    if (pathname === '/api/video/generate' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const topic = String(body.topic || '').trim();
+      if (!topic) return sendJson(res, { error: 'Parameter topic wajib diisi' }, 400);
+      const result = await generateAutoVideo({
+        topic,
+        styleId: body.styleId || 'auto',
+        language: body.language || 'en',
+        voiceGender: body.voiceGender || 'male',
+        aspect: body.aspect || 'vertical',
+        fps: Number(body.fps || 24),
+        brand: body.brand || 'MIJ Digital',
+        geminiApiKey: GEMINI_API_KEY,
+        mediaDir: MEDIA_DIR,
+        publicBaseUrl: PUBLIC_BASE_URL,
+      });
+      return sendJson(res, result);
+    }
+
+    if (pathname === '/api/video/publish-youtube' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const mediaUrl = String(body.mediaUrl || '').trim();
+      const title = String(body.title || 'MIJ Digital #Shorts').trim();
+      const caption = String(body.caption || title).trim();
+      if (!mediaUrl) return sendJson(res, { error: 'mediaUrl wajib diisi' }, 400);
+      const ytCfg = CHANNELS.yt_main;
+      const out = await publishToBuffer({
+        token: getBufferTokenForRole('yt_main'),
+        channelId: ytCfg.channelId,
+        service: 'youtube',
+        posts: [caption],
+        mediaUrl,
+        videoTitle: title,
+      });
+      return sendJson(res, { ok: true, bufferPost: out });
     }
 
     if (pathname === '/api/status' && req.method === 'GET') {

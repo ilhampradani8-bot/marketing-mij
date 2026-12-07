@@ -96,6 +96,19 @@ export const CHANNELS = {
     requireMedia: false,
     enabled: true,
   },
+  yt_main: {
+    role: 'yt_main',
+    service: 'youtube',
+    tokenEnv: 'BUFFER_GBP_TOKEN',
+    handle: 'MIJ Digital (YouTube Shorts)',
+    name: 'MIJ Digital (YouTube)',
+    channelId: '6b16c9635ead0a865d45c90f',
+    allowedDaysMYT: [0, 1, 2, 3, 4, 5, 6],
+    maxPerDay: 2,
+    allowMedia: true,
+    requireMedia: true,
+    enabled: true,
+  },
 };
 
 export const ALLOWED_CHANNEL_IDS = new Set(

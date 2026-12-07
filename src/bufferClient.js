@@ -4,14 +4,14 @@ const BUFFER_API_URL = 'https://api.buffer.com';
 
 /**
  * Mengirim postingan ke Buffer GraphQL API (CreatePostInput).
- * Mendukung single post, utas (thread), dan lampiran gambar (URL HTTPS publik).
+ * Mendukung Threads (single/thread + topic + image), Instagram (wajib image), Facebook Page, dan X/Twitter.
  */
-export async function publishToBuffer({ token, channelId, posts, mediaUrl = '', topicTag = '' }) {
+export async function publishToBuffer({ token, channelId, service = 'threads', posts, mediaUrl = '', topicTag = '' }) {
   if (!token) {
-    throw new Error('BUFFER_API_TOKEN belum dikonfigurasi di Worker secrets.');
+    throw new Error('Buffer API token belum dikonfigurasi.');
   }
   if (!ALLOWED_CHANNEL_IDS.has(channelId)) {
-    throw new Error(`Channel ID ${channelId} tidak masuk whitelist 2 akun Threads.`);
+    throw new Error(`Channel ID ${channelId} tidak masuk whitelist.`);
   }
 
   const cleanPosts = posts.map((p) => String(p).trim()).filter(Boolean);
@@ -36,25 +36,34 @@ export async function publishToBuffer({ token, channelId, posts, mediaUrl = '', 
     saveToDraft: false,
     needsApproval: false,
     assets,
-    source: 'mij-marketing-worker',
+    source: 'mij-marketing-utm',
   };
 
-  const threadsMeta = {};
-  if (cleanPosts.length > 1) {
-    threadsMeta.thread = cleanPosts.map((t, idx) => ({
-      text: t,
-      assets: idx === 0 ? assets : [],
-    }));
-  }
-  if (topicTag && String(topicTag).trim() !== '') {
-    threadsMeta.topic = String(topicTag).replace(/^#/, '').trim().slice(0, 50);
-  }
-  if (Object.keys(threadsMeta).length > 0) {
-    input.metadata = { threads: threadsMeta };
+  if (service === 'threads') {
+    const threadsMeta = {};
+    if (cleanPosts.length > 1) {
+      threadsMeta.thread = cleanPosts.map((t, idx) => ({
+        text: t,
+        assets: idx === 0 ? assets : [],
+      }));
+    }
+    if (topicTag && String(topicTag).trim() !== '') {
+      threadsMeta.topic = String(topicTag).replace(/^#/, '').trim().slice(0, 50);
+    }
+    if (Object.keys(threadsMeta).length > 0) {
+      input.metadata = { threads: threadsMeta };
+    }
+  } else if (service === 'instagram') {
+    input.metadata = {
+      instagram: {
+        type: 'post',
+        shouldShareToFeed: true,
+      },
+    };
   }
 
   const mutation = `
-    mutation CreateThreadsPost($input: CreatePostInput!) {
+    mutation CreateSocialPost($input: CreatePostInput!) {
       createPost(input: $input) {
         __typename
         ... on PostActionSuccess {

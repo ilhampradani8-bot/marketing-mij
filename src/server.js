@@ -8,7 +8,7 @@ import { db, initDB, MEDIA_DIR } from './db.js';
 import { CHANNELS, getMYTParts } from './config.js';
 import { validatePostContent, checkPublishEligibility, computeJitterTimestamp } from './guardrails.js';
 import { publishToBuffer, getBufferPostStatus } from './bufferClient.js';
-import { generateMainProjectDraft, generateMainAuthorityDraft, generateSecondTopicDraft, generateDesignTopicDraft, planDailyThemes } from './generator.js';
+import { generateMainProjectDraft, generateMainAuthorityDraft, generateInstagramProjectDraft, generateTwitterAuthorityDraft, generateSecondTopicDraft, generateDesignTopicDraft, planDailyThemes } from './generator.js';
 import { renderAdminHTML } from './ui.js';
 import { getRealtimeSEOContext } from './seoRealtime.js';
 
@@ -32,8 +32,15 @@ initDB();
 const PORT = Number(process.env.PORT || 3060);
 const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || 'https://marketing-mij.chainasiaconnect.co.id').replace(/\/$/, '');
 const BUFFER_API_TOKEN = process.env.BUFFER_API_TOKEN || '';
+const BUFFER_MAIN_SOCIAL_TOKEN = process.env.BUFFER_MAIN_SOCIAL_TOKEN || '';
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+
+function getBufferTokenForRole(role) {
+  const cfg = CHANNELS[role];
+  if (cfg?.tokenEnv === 'BUFFER_MAIN_SOCIAL_TOKEN') return BUFFER_MAIN_SOCIAL_TOKEN;
+  return BUFFER_API_TOKEN;
+}
 
 function sendJson(res, data, status = 200) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -62,16 +69,23 @@ function addAuditLog(level, action, accountRole = '', detail = '') {
 }
 
 function computeAutoSlotISO(dateStr, slotIndex, now = new Date(), role = 'second') {
-  // Sebar jam acak terpisah antar akun agar tidak bentrok jeda isolasi 45 menit
-  const windows = role === 'design'
-    ? [
-        [12 * 60, 14 * 60 + 30],       // @chainasiaconnect.co.id siang
-        [19 * 60 + 30, 21 * 60 + 15],  // @chainasiaconnect.co.id malam
-      ]
-    : [
-        [8 * 60 + 35, 10 * 60 + 45],   // @notabisnis_mij pagi
-        [16 * 60, 18 * 60 + 15],       // @notabisnis_mij sore
-      ];
+  // Sebar jam acak terpisah antar akun
+  let windows = [
+    [8 * 60 + 35, 10 * 60 + 45],   // @notabisnis_mij pagi
+    [16 * 60, 18 * 60 + 15],       // @notabisnis_mij sore
+  ];
+  if (role === 'design') {
+    windows = [
+      [12 * 60, 14 * 60 + 30],       // @chainasiaconnect.co.id siang
+      [19 * 60 + 30, 21 * 60 + 15],  // @chainasiaconnect.co.id malam
+    ];
+  } else if (role === 'ig_main') {
+    windows = [[10 * 60 + 30, 13 * 60]]; // IG Utama siang
+  } else if (role === 'x_main') {
+    windows = [[15 * 60, 17 * 60 + 30]]; // X Utama sore (Selasa/Jumat)
+  } else if (role === 'main') {
+    windows = [[14 * 60 + 45, 15 * 60 + 45]]; // Threads Utama
+  }
   const [minM, maxM] = windows[slotIndex % windows.length];
   const randM = minM + Math.floor(Math.random() * (maxM - minM + 1));
   const hh = String(Math.floor(randM / 60)).padStart(2, '0');
@@ -241,6 +255,82 @@ async function runDailyGenerate() {
     }
   }
 
+  // 4. Instagram Utama (@mijdigital2026): Senin/Rabu/Jumat (hanya jika ada project dengan foto yang belum di-post ke ig_main)
+  if (CHANNELS.ig_main.enabled && CHANNELS.ig_main.allowedDaysMYT.includes(myt.dayOfWeek)) {
+    const igProj = db
+      .prepare(`
+        SELECT p.* FROM projects p
+        WHERE p.status = 'active' AND p.image_url != ''
+          AND NOT EXISTS (
+            SELECT 1 FROM queue q
+            WHERE q.account_role = 'ig_main' AND q.source_type = 'project' AND q.source_id = p.id
+              AND q.status IN ('DRAFT', 'APPROVED', 'SCHEDULED', 'PUBLISHED')
+          )
+        ORDER BY p.id ASC LIMIT 1
+      `)
+      .get();
+    if (igProj) {
+      const { posts } = await generateInstagramProjectDraft(igProj, GEMINI_API_KEY);
+      const check = validatePostContent({
+        accountRole: 'ig_main',
+        channelId: CHANNELS.ig_main.channelId,
+        posts,
+        mediaUrl: igProj.image_url,
+      });
+      if (check.ok) {
+        const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'ig_main');
+        db.prepare(
+          'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        ).run('ig_main', CHANNELS.ig_main.channelId, 'project', igProj.id, JSON.stringify(posts), '', igProj.image_url, 'APPROVED', scheduledFor);
+        created++;
+      }
+    }
+  }
+
+  // 5. X / Twitter Utama (@mijdigital_my): Hanya Selasa & Jumat (2x/minggu warm-up anti-ban, tanpa link/hashtag)
+  if (CHANNELS.x_main.enabled && CHANNELS.x_main.allowedDaysMYT.includes(myt.dayOfWeek)) {
+    const hasPendingX = db
+      .prepare("SELECT id FROM queue WHERE account_role = 'x_main' AND status IN ('DRAFT', 'APPROVED', 'SCHEDULED') LIMIT 1")
+      .get();
+    if (!hasPendingX) {
+      const recentX = db
+        .prepare("SELECT planned_title FROM daily_plans WHERE account_role = 'x_main' ORDER BY id DESC LIMIT 20")
+        .all()
+        .map((r) => r.planned_title);
+      const seoX = await getRealtimeSEOContext('corporate').catch(() => ({ keywords: [], trendsMY: [] }));
+      const xPlans = await planDailyThemes(
+        {
+          recentTitles: recentX,
+          seoContext: seoX,
+          count: 1,
+          fallbackTopics: [{ id: null, title: 'Custom Web Engineering vs Bloated Templates', angle: 'Speed and security matter for growing businesses.' }],
+          focusArea: 'design',
+        },
+        GEMINI_API_KEY
+      );
+      if (xPlans[0]) {
+        const pIns = db
+          .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .run(myt.dateStr, 'x_main', xPlans[0].title, xPlans[0].theme, xPlans[0].seoKeywords || '', 'NONE', 'PLANNED');
+        const { posts } = await generateTwitterAuthorityDraft(xPlans[0], GEMINI_API_KEY);
+        const check = validatePostContent({
+          accountRole: 'x_main',
+          channelId: CHANNELS.x_main.channelId,
+          posts,
+          mediaUrl: '',
+        });
+        if (check.ok) {
+          const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'x_main');
+          const qIns = db.prepare(
+            'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          ).run('x_main', CHANNELS.x_main.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), '', '', 'APPROVED', scheduledFor);
+          db.prepare("UPDATE daily_plans SET status = 'QUEUED', queue_id = ? WHERE id = ?").run(Number(qIns.lastInsertRowid), Number(pIns.lastInsertRowid));
+          created++;
+        }
+      }
+    }
+  }
+
   addAuditLog('INFO', 'AUTO_GENERATE', '', `Generated ${created} item(s) pada ${myt.isoMYT}`);
   return created;
 }
@@ -261,8 +351,9 @@ async function publishQueueItem(item, bypassSchedule = false) {
   if (!validation.ok) throw new Error(validation.errors.join('; '));
 
   const publishedPost = await publishToBuffer({
-    token: BUFFER_API_TOKEN,
+    token: getBufferTokenForRole(item.account_role),
     channelId: item.channel_id,
+    service: CHANNELS[item.account_role]?.service || 'threads',
     posts,
     mediaUrl: item.media_url,
     topicTag: item.topic_tag || '',
@@ -298,7 +389,7 @@ async function syncBufferStatuses() {
     .all();
 
   for (const item of pending) {
-    const info = await getBufferPostStatus({ token: BUFFER_API_TOKEN, postId: item.buffer_post_id }).catch(() => null);
+    const info = await getBufferPostStatus({ token: getBufferTokenForRole(item.account_role), postId: item.buffer_post_id }).catch(() => null);
     if (!info) continue;
 
     if (info.error?.message || info.status === 'failed' || info.status === 'error') {
@@ -421,7 +512,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/status' && req.method === 'GET') {
       const myt = getMYTParts(new Date());
       const todayStartUTC = new Date(Date.parse(`${myt.dateStr}T00:00:00+08:00`)).toISOString();
-      const accounts = ['main', 'second', 'design'].map((role) => {
+      const accounts = Object.keys(CHANNELS).map((role) => {
         const cfg = CHANNELS[role];
         const pub = db
           .prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'PUBLISHED' AND published_at >= ?")
@@ -429,9 +520,12 @@ const server = http.createServer(async (req, res) => {
         const draft = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'DRAFT'").get(role).c;
         const appr = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'APPROVED'").get(role).c;
         const descMap = {
-          main: 'Utama • Input Project (Sen/Rab/Jum) + Foto',
-          second: 'Second #1 • Fokus Bisnis & Operasi (2x/hari)',
-          design: 'Second #2 • Fokus Website Design & UI/UX (2x/hari)',
+          main: 'Threads Utama • Project & Authority (Sen/Rab/Jum)',
+          second: 'Threads Second #1 • Bisnis & Operasi (2x/hari)',
+          design: 'Threads Second #2 • Website Design (2x/hari)',
+          ig_main: 'IG Utama • Project + Foto (Sen/Rab/Jum)',
+          x_main: 'X Utama • Warm-Up Anti-Ban (Sel/Jum, 1x/hari)',
+          fb_main: 'FB Page Utama • Standby (Menunggu Page siap)',
         };
         return {
           role,
@@ -440,7 +534,8 @@ const server = http.createServer(async (req, res) => {
           publishedToday: pub,
           draftCount: draft,
           approvedCount: appr,
-          description: descMap[role],
+          enabled: cfg.enabled,
+          description: descMap[role] || cfg.name,
         };
       });
       return sendJson(res, { mytNow: myt.isoMYT, accounts });

@@ -42,7 +42,7 @@ export function initDB() {
 
     CREATE TABLE IF NOT EXISTS queue (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      account_role TEXT NOT NULL CHECK(account_role IN ('main', 'second', 'design')),
+      account_role TEXT NOT NULL CHECK(account_role IN ('main', 'second', 'design', 'ig_main', 'x_main', 'fb_main')),
       channel_id TEXT NOT NULL,
       source_type TEXT NOT NULL CHECK(source_type IN ('project', 'topic', 'manual')),
       source_id INTEGER DEFAULT NULL,
@@ -92,15 +92,15 @@ export function initDB() {
     // Kolom sudah ada
   }
 
-  // Migrasi CHECK constraint lama pada queue jika hanya mengizinkan ('main', 'second')
+  // Migrasi CHECK constraint lama pada queue agar mendukung ig_main, x_main, fb_main
   const tableSql = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='queue'").get()?.sql || '';
-  if (tableSql.includes("('main', 'second')")) {
+  if (tableSql && !tableSql.includes("'ig_main'")) {
     db.exec(`
       PRAGMA foreign_keys=OFF;
       BEGIN TRANSACTION;
       CREATE TABLE queue_new (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        account_role TEXT NOT NULL CHECK(account_role IN ('main', 'second', 'design')),
+        account_role TEXT NOT NULL CHECK(account_role IN ('main', 'second', 'design', 'ig_main', 'x_main', 'fb_main')),
         channel_id TEXT NOT NULL,
         source_type TEXT NOT NULL CHECK(source_type IN ('project', 'topic', 'manual')),
         source_id INTEGER DEFAULT NULL,

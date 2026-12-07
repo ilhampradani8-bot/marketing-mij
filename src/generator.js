@@ -220,6 +220,68 @@ Return exact JSON: {"topic": "1-3 word English Threads Topic Tag without #", "po
 }
 
 /**
+ * Instagram Utama (@mijdigital2026) — Caption singkat berwibawa untuk Project + Foto.
+ */
+export async function generateInstagramProjectDraft(project, geminiApiKey = '') {
+  if (geminiApiKey) {
+    try {
+      const prompt = `You are the Brand Strategist for MIJ Digital ENT (mijdigital.my) posting on Instagram (@mijdigital2026).
+Write 1 authoritative Instagram caption (MAX 420 CHARACTERS) in clean Business English showcasing this project:
+- Project: ${project.name} (${project.client_type})
+- Problem Solved: ${project.problem_solved}
+- Solution: ${project.solution_summary}
+- Impact: ${project.result_metric || 'Faster, structured operations'}
+
+Rules:
+- Consultative, authoritative B2B tone ("We").
+- No hashtags, no desperate sales lines, no free calculator promises.
+- End by directing readers to the link in bio for package details and official WhatsApp.
+
+Return exact JSON: {"post": "instagram caption"}`;
+      const parsed = await callGeminiRaw(geminiApiKey, prompt);
+      if (parsed?.post) return { posts: [String(parsed.post).trim().slice(0, 450)], topicTag: '' };
+    } catch {}
+  }
+  return {
+    posts: [
+      `${project.name} (${project.client_type})\n\nWe replaced manual bottlenecks (${project.problem_solved.toLowerCase()}) with a custom-coded system: ${project.solution_summary}.\n\nBuilt for speed, security, and 1-year free maintenance. Check the link in bio for package details and WhatsApp.`,
+    ],
+    topicTag: '',
+  };
+}
+
+/**
+ * X / Twitter Utama (@mijdigital_my) — Warm-up akun baru: 1 tweet tunggal <= 250 chars, TANPA URL, TANPA hashtag.
+ */
+export async function generateTwitterAuthorityDraft(plan, geminiApiKey = '') {
+  if (geminiApiKey) {
+    try {
+      const prompt = `You are the Brand Strategist for MIJ Digital (@mijdigital_my) on X (Twitter).
+The X account is NEW and warming up safely.
+Write 1 SINGLE standalone tweet (STRICTLY <= 240 CHARACTERS) in crisp, authoritative Business English about:
+- Topic: ${plan.title}
+- Angle: ${plan.theme}
+
+STRICT ANTI-BAN RULES FOR NEW X ACCOUNT:
+1. NO URLs or links (zero links!).
+2. NO hashtags (#).
+3. NO spammy sales CTAs ("DM us", "Buy now"). Just pure authoritative insight on custom code, website speed, or business systems.`;
+      const parsed = await callGeminiRaw(geminiApiKey, `${prompt}\n\nReturn exact JSON: {"post": "single tweet text"}`);
+      if (parsed?.post) {
+        const clean = String(parsed.post).replace(/https?:\/\/\S+/gi, '').replace(/#\S+/g, '').trim();
+        if (clean) return { posts: [clean.slice(0, 250)], topicTag: '' };
+      }
+    } catch {}
+  }
+  return {
+    posts: [
+      `${plan.title}. Most SMEs outgrow bloated templates fast—clean custom code gives you speed, security, and reliability from day one.`.slice(0, 250),
+    ],
+    topicTag: '',
+  };
+}
+
+/**
  * Second Account (@notabisnis_mij) — Chief Editor of "Nota Bisnes".
  * 100% English, 3-part thread (reply chain), max 280 chars per part, DISKUSI or pinned-profile RUJUKAN.
  */

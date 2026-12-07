@@ -14,26 +14,35 @@ export function validatePostContent({ accountRole, channelId, posts, mediaUrl })
   }
 
   if (channelId !== cfg.channelId || !ALLOWED_CHANNEL_IDS.has(channelId)) {
-    errors.push(`Channel ID '${channelId}' ditolak oleh whitelist 3 akun Threads.`);
+    errors.push(`Channel ID '${channelId}' ditolak oleh whitelist.`);
   }
+
+  const maxChars = cfg.service === 'twitter' ? RULES.MAX_CHARS_TWITTER : RULES.MAX_CHARS_PER_POST;
 
   if (!Array.isArray(posts) || posts.length === 0) {
     errors.push('Konten posts minimal 1 segmen teks.');
   } else {
+    if (cfg.service === 'twitter' && posts.length > 1) {
+      errors.push('Akun X baru dibatasi 1 tweet tunggal (anti-spam).');
+    }
     posts.forEach((p, idx) => {
       const text = String(p || '').trim();
       if (!text) errors.push(`Post #${idx + 1} kosong.`);
-      if (text.length > RULES.MAX_CHARS_PER_POST) {
-        errors.push(`Post #${idx + 1} melebihi batas ${RULES.MAX_CHARS_PER_POST} karakter (${text.length} karakter).`);
+      if (text.length > maxChars) {
+        errors.push(`Post #${idx + 1} melebihi batas ${maxChars} karakter (${text.length} karakter).`);
       }
     });
   }
 
-  if (mediaUrl && String(mediaUrl).trim() !== '') {
+  const cleanMedia = mediaUrl ? String(mediaUrl).trim() : '';
+  if (cfg.requireMedia && !cleanMedia) {
+    errors.push(`Akun ${cfg.handle} wajib melampirkan URL foto.`);
+  }
+  if (cleanMedia !== '') {
     if (!cfg.allowMedia) {
       errors.push(`Akun ${cfg.handle} diset 100% Text-Only dan tidak mengizinkan lampiran foto.`);
     }
-    if (!/^https:\/\/.+/i.test(String(mediaUrl).trim())) {
+    if (!/^https:\/\/.+/i.test(cleanMedia)) {
       errors.push('media_url wajib berupa URL HTTPS publik yang valid.');
     }
   }
@@ -42,12 +51,7 @@ export function validatePostContent({ accountRole, channelId, posts, mediaUrl })
 }
 
 /**
- * Mengecek apakah sebuah item APPROVED boleh dipublish sekarang berdasarkan aturan:
- * - Active Window (08:30 - 21:30 MYT)
- * - Hari aktif akun (main: Sen/Rab/Jum, second: setiap hari)
- * - Kuota harian keras (main: 1/hari, second: 3/hari)
- * - Minimum gap 180 menit pada akun yang sama
- * - Minimum cross-account gap 45 menit
+ * Mengecek apakah sebuah item APPROVED boleh dipublish sekarang.
  */
 export function checkPublishEligibility(db, item, now = new Date()) {
   if (item.status !== 'APPROVED') {
@@ -56,6 +60,7 @@ export function checkPublishEligibility(db, item, now = new Date()) {
 
   const cfg = CHANNELS[item.account_role];
   if (!cfg) return { eligible: false, reason: 'Role akun tidak dikenal' };
+  if (!cfg.enabled) return { eligible: false, reason: `${cfg.handle} sedang standby / dinonaktifkan` };
 
   const myt = getMYTParts(now);
 
@@ -64,10 +69,9 @@ export function checkPublishEligibility(db, item, now = new Date()) {
   }
 
   if (!cfg.allowedDaysMYT.includes(myt.dayOfWeek)) {
-    return { eligible: false, reason: `${cfg.handle} hanya tayang hari Senin/Rabu/Jumat` };
+    return { eligible: false, reason: `${cfg.handle} tidak dijadwalkan hari ini` };
   }
 
-  // Cek jika item punya scheduled_for di masa depan
   if (item.scheduled_for) {
     const schedTime = Date.parse(item.scheduled_for);
     if (!Number.isNaN(schedTime) && schedTime > now.getTime()) {
@@ -75,7 +79,6 @@ export function checkPublishEligibility(db, item, now = new Date()) {
     }
   }
 
-  // Hitung batas awal hari ini dalam UTC berdasarkan MYT
   const todayStartUTC = new Date(Date.parse(`${myt.dateStr}T00:00:00+08:00`)).toISOString();
 
   const publishedRows = db
@@ -96,18 +99,20 @@ export function checkPublishEligibility(db, item, now = new Date()) {
     }
   }
 
-  // Cek cross-account gap antar semua akun aktif
-  const lastOther = db
-    .prepare(`SELECT account_role, COALESCE(published_at, updated_at) AS ts FROM queue WHERE account_role != ? AND status IN ('PUBLISHED', 'SCHEDULED') ORDER BY ts DESC LIMIT 1`)
-    .get(item.account_role);
+  // Isolasi antar akun di platform yang sama (misal antar 3 akun Threads)
+  if (cfg.service === 'threads') {
+    const lastOther = db
+      .prepare(`SELECT account_role, COALESCE(published_at, updated_at) AS ts FROM queue WHERE account_role IN ('main', 'second', 'design') AND account_role != ? AND status IN ('PUBLISHED', 'SCHEDULED') ORDER BY ts DESC LIMIT 1`)
+      .get(item.account_role);
 
-  if (lastOther?.ts) {
-    const diffCross = (now.getTime() - Date.parse(lastOther.ts)) / 60000;
-    if (diffCross < RULES.MIN_CROSS_ACCOUNT_GAP_MINUTES) {
-      return {
-        eligible: false,
-        reason: `Isolasi antar akun: baru ${Math.floor(diffCross)} menit dari post ${lastOther.account_role} (min ${RULES.MIN_CROSS_ACCOUNT_GAP_MINUTES} menit)`,
-      };
+    if (lastOther?.ts) {
+      const diffCross = (now.getTime() - Date.parse(lastOther.ts)) / 60000;
+      if (diffCross < RULES.MIN_CROSS_ACCOUNT_GAP_MINUTES) {
+        return {
+          eligible: false,
+          reason: `Isolasi antar akun Threads: baru ${Math.floor(diffCross)} menit dari post ${lastOther.account_role} (min ${RULES.MIN_CROSS_ACCOUNT_GAP_MINUTES} menit)`,
+        };
+      }
     }
   }
 

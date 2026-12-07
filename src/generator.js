@@ -282,6 +282,37 @@ STRICT ANTI-BAN RULES FOR NEW X ACCOUNT:
 }
 
 /**
+ * X / Twitter Utama (@mijdigital_my) — Khusus Project + Foto (tetap <= 250 chars, tanpa URL/hashtag).
+ */
+export async function generateTwitterProjectDraft(project, geminiApiKey = '') {
+  if (geminiApiKey) {
+    try {
+      const prompt = `You are the Brand Strategist for MIJ Digital (@mijdigital_my) on X (Twitter).
+Write 1 SINGLE standalone tweet (STRICTLY <= 240 CHARACTERS) showcasing this custom web/system project with a unique angle (different from Threads/Facebook):
+- Project: ${project.name} (${project.client_type})
+- Problem: ${project.problem_solved}
+- Solution: ${project.solution_summary}
+
+STRICT ANTI-BAN RULES FOR NEW X ACCOUNT:
+1. NO URLs or links (zero links!).
+2. NO hashtags (#).
+3. Authoritative Business English, concise proof-of-work.`;
+      const parsed = await callGeminiRaw(geminiApiKey, `${prompt}\n\nReturn exact JSON: {"post": "single tweet text"}`);
+      if (parsed?.post) {
+        const clean = String(parsed.post).replace(/https?:\/\/\S+/gi, '').replace(/#\S+/g, '').trim();
+        if (clean) return { posts: [clean.slice(0, 250)], topicTag: '' };
+      }
+    } catch {}
+  }
+  return {
+    posts: [
+      `Built ${project.name} for ${project.client_type}: replaced manual bottlenecks with custom-coded ${project.solution_summary}. Faster, cleaner, zero templates.`.slice(0, 250),
+    ],
+    topicTag: '',
+  };
+}
+
+/**
  * Facebook Page Utama (MIJ Digital) — Corporate Copywriter & Brand Strategist.
  * 1 postingan lengkap (120–180 kata Bahasa Melayu korporat Malaysia), poin ✓, akhiran mijdigital.my/?ref=fb.
  */

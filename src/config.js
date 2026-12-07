@@ -49,22 +49,22 @@ export const CHANNELS = {
     service: 'instagram',
     tokenEnv: 'BUFFER_MAIN_SOCIAL_TOKEN',
     handle: '@mijdigital2026 (IG)',
-    name: 'MIJ Digital (Instagram Utama)',
+    name: 'MIJ Digital (Instagram - Nonaktif)',
     channelId: '69efa15e5c4c051afae6fbc5',
-    allowedDaysMYT: [1, 3, 5], // Senin, Rabu, Jumat (ikuti rilis project + foto)
+    allowedDaysMYT: [1, 3, 5],
     maxPerDay: 1,
     allowMedia: true,
-    requireMedia: true, // Instagram wajib gambar
-    enabled: true,
+    requireMedia: true,
+    enabled: false, // Tidak dipakai sesuai arahan user
   },
   x_main: {
     role: 'x_main',
     service: 'twitter',
     tokenEnv: 'BUFFER_MAIN_SOCIAL_TOKEN',
     handle: '@mijdigital_my (X)',
-    name: 'MIJ Digital (X Warm-Up)',
+    name: 'MIJ Digital (X Utama - Warm-Up)',
     channelId: '6b1635615ead0a865d3e6fba',
-    allowedDaysMYT: [2, 5], // Hanya Selasa & Jumat (2x/minggu, anti-ban akun baru)
+    allowedDaysMYT: [2, 5], // Selasa & Jumat (2x/minggu warm-up akun baru)
     maxPerDay: 1,
     allowMedia: true,
     requireMedia: false,
@@ -75,13 +75,13 @@ export const CHANNELS = {
     service: 'facebook',
     tokenEnv: 'BUFFER_MAIN_SOCIAL_TOKEN',
     handle: 'MIJ Digital (FB Page)',
-    name: 'MIJ Digital (Facebook Page - Standby)',
+    name: 'MIJ Digital (Facebook Page Utama)',
     channelId: '69efa7565c4c051afae62337',
-    allowedDaysMYT: [1, 3, 5],
+    allowedDaysMYT: [1, 3, 5], // Senin, Rabu, Jumat
     maxPerDay: 1,
     allowMedia: true,
     requireMedia: false,
-    enabled: false, // Standby sampai FB Page selesai dibuat/siap
+    enabled: true, // Aktif
   },
 };
 

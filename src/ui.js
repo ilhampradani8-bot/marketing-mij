@@ -433,7 +433,7 @@ export function renderAdminHTML() {
         applyNavMode(localStorage.getItem(MODE_KEY) || 'tab');
         document.getElementById('myt-clock').textContent = status.mytNow + ' • Mesin UTM 24/7 (Threads + IG/FB/X)';
 
-        document.getElementById('stats-grid').innerHTML = status.accounts.map(a => \`
+        document.getElementById('stats-grid').innerHTML = status.accounts.filter(a => a.enabled !== false).map(a => \`
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center">
               <span class="badge badge-\${a.role}">\${a.handle}</span>

@@ -8,7 +8,7 @@ import { db, initDB, MEDIA_DIR } from './db.js';
 import { CHANNELS, getMYTParts } from './config.js';
 import { validatePostContent, checkPublishEligibility, computeJitterTimestamp } from './guardrails.js';
 import { publishToBuffer, getBufferPostStatus } from './bufferClient.js';
-import { generateMainProjectDraft, generateMainAuthorityDraft, generateInstagramProjectDraft, generateTwitterAuthorityDraft, generateSecondTopicDraft, generateDesignTopicDraft, planDailyThemes } from './generator.js';
+import { generateMainProjectDraft, generateMainAuthorityDraft, generateInstagramProjectDraft, generateTwitterAuthorityDraft, generateTwitterProjectDraft, generateFacebookPageDraft, generateSecondTopicDraft, generateDesignTopicDraft, planDailyThemes } from './generator.js';
 import { renderAdminHTML } from './ui.js';
 import { getRealtimeSEOContext } from './seoRealtime.js';
 
@@ -81,8 +81,10 @@ function computeAutoSlotISO(dateStr, slotIndex, now = new Date(), role = 'second
     ];
   } else if (role === 'ig_main') {
     windows = [[10 * 60 + 30, 13 * 60]]; // IG Utama siang
+  } else if (role === 'fb_main') {
+    windows = [[12 * 60 + 45, 14 * 60 + 15]]; // FB Page Utama siang (Sen/Rab/Jum)
   } else if (role === 'x_main') {
-    windows = [[15 * 60, 17 * 60 + 30]]; // X Utama sore (Selasa/Jumat)
+    windows = [[15 * 60, 17 * 60 + 30]]; // X Utama sore (Sel/Jum)
   } else if (role === 'main') {
     windows = [[14 * 60 + 45, 15 * 60 + 45]]; // Threads Utama
   }
@@ -255,77 +257,147 @@ async function runDailyGenerate() {
     }
   }
 
-  // 4. Instagram Utama (@mijdigital2026): Senin/Rabu/Jumat (hanya jika ada project dengan foto yang belum di-post ke ig_main)
-  if (CHANNELS.ig_main.enabled && CHANNELS.ig_main.allowedDaysMYT.includes(myt.dayOfWeek)) {
-    const igProj = db
-      .prepare(`
-        SELECT p.* FROM projects p
-        WHERE p.status = 'active' AND p.image_url != ''
-          AND NOT EXISTS (
-            SELECT 1 FROM queue q
-            WHERE q.account_role = 'ig_main' AND q.source_type = 'project' AND q.source_id = p.id
-              AND q.status IN ('DRAFT', 'APPROVED', 'SCHEDULED', 'PUBLISHED')
-          )
-        ORDER BY p.id ASC LIMIT 1
-      `)
+  // 4. Facebook Page Utama (MIJ Digital): Senin/Rabu/Jumat, 1x/hari otomatis (Project+Foto atau Corporate Authority)
+  if (CHANNELS.fb_main.enabled && CHANNELS.fb_main.allowedDaysMYT.includes(myt.dayOfWeek)) {
+    const hasPendingFB = db
+      .prepare("SELECT id FROM queue WHERE account_role = 'fb_main' AND status IN ('DRAFT', 'APPROVED', 'SCHEDULED') LIMIT 1")
       .get();
-    if (igProj) {
-      const { posts } = await generateInstagramProjectDraft(igProj, GEMINI_API_KEY);
-      const check = validatePostContent({
-        accountRole: 'ig_main',
-        channelId: CHANNELS.ig_main.channelId,
-        posts,
-        mediaUrl: igProj.image_url,
-      });
-      if (check.ok) {
-        const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'ig_main');
-        db.prepare(
-          'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        ).run('ig_main', CHANNELS.ig_main.channelId, 'project', igProj.id, JSON.stringify(posts), '', igProj.image_url, 'APPROVED', scheduledFor);
-        created++;
+    if (!hasPendingFB) {
+      const fbProj = db
+        .prepare(`
+          SELECT p.* FROM projects p
+          WHERE p.status = 'active'
+            AND NOT EXISTS (
+              SELECT 1 FROM queue q
+              WHERE q.account_role = 'fb_main' AND q.source_type = 'project' AND q.source_id = p.id
+                AND q.status IN ('DRAFT', 'APPROVED', 'SCHEDULED', 'PUBLISHED')
+            )
+          ORDER BY p.id ASC LIMIT 1
+        `)
+        .get();
+      if (fbProj) {
+        const { posts } = await generateFacebookPageDraft(fbProj, GEMINI_API_KEY);
+        const check = validatePostContent({
+          accountRole: 'fb_main',
+          channelId: CHANNELS.fb_main.channelId,
+          posts,
+          mediaUrl: fbProj.image_url || '',
+        });
+        if (check.ok) {
+          const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'fb_main');
+          db.prepare(
+            'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          ).run('fb_main', CHANNELS.fb_main.channelId, 'project', fbProj.id, JSON.stringify(posts), '', fbProj.image_url || '', 'APPROVED', scheduledFor);
+          created++;
+        }
+      } else {
+        const recentFB = db
+          .prepare("SELECT planned_title FROM daily_plans WHERE account_role IN ('fb_main', 'main', 'x_main') ORDER BY id DESC LIMIT 20")
+          .all()
+          .map((r) => r.planned_title);
+        const seoFB = await getRealtimeSEOContext('corporate').catch(() => ({ keywords: [], trendsMY: [] }));
+        const fbPlans = await planDailyThemes(
+          {
+            recentTitles: recentFB,
+            seoContext: seoFB,
+            count: 1,
+            fallbackTopics: [{ id: null, title: 'Kenapa Laman Web Korporat Custom Lebih Menguntungkan Daripada Template', angle: 'Kepantasan, keselamatan data, dan keyakinan pelanggan B2B di Malaysia.' }],
+            focusArea: 'business',
+          },
+          GEMINI_API_KEY
+        );
+        if (fbPlans[0]) {
+          const pIns = db
+            .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            .run(myt.dateStr, 'fb_main', fbPlans[0].title, fbPlans[0].theme, fbPlans[0].seoKeywords || '', 'RUJUKAN', 'PLANNED');
+          const { posts } = await generateFacebookPageDraft(fbPlans[0], GEMINI_API_KEY);
+          const check = validatePostContent({
+            accountRole: 'fb_main',
+            channelId: CHANNELS.fb_main.channelId,
+            posts,
+            mediaUrl: '',
+          });
+          if (check.ok) {
+            const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'fb_main');
+            const qIns = db.prepare(
+              'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            ).run('fb_main', CHANNELS.fb_main.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), '', '', 'APPROVED', scheduledFor);
+            db.prepare("UPDATE daily_plans SET status = 'QUEUED', queue_id = ? WHERE id = ?").run(Number(qIns.lastInsertRowid), Number(pIns.lastInsertRowid));
+            created++;
+          }
+        }
       }
     }
   }
 
-  // 5. X / Twitter Utama (@mijdigital_my): Hanya Selasa & Jumat (2x/minggu warm-up anti-ban, tanpa link/hashtag)
+  // 5. X / Twitter Utama (@mijdigital_my): Selasa & Jumat (2x/minggu warm-up, bisa Project+Foto atau Authority)
   if (CHANNELS.x_main.enabled && CHANNELS.x_main.allowedDaysMYT.includes(myt.dayOfWeek)) {
     const hasPendingX = db
       .prepare("SELECT id FROM queue WHERE account_role = 'x_main' AND status IN ('DRAFT', 'APPROVED', 'SCHEDULED') LIMIT 1")
       .get();
     if (!hasPendingX) {
-      const recentX = db
-        .prepare("SELECT planned_title FROM daily_plans WHERE account_role = 'x_main' ORDER BY id DESC LIMIT 20")
-        .all()
-        .map((r) => r.planned_title);
-      const seoX = await getRealtimeSEOContext('corporate').catch(() => ({ keywords: [], trendsMY: [] }));
-      const xPlans = await planDailyThemes(
-        {
-          recentTitles: recentX,
-          seoContext: seoX,
-          count: 1,
-          fallbackTopics: [{ id: null, title: 'Custom Web Engineering vs Bloated Templates', angle: 'Speed and security matter for growing businesses.' }],
-          focusArea: 'design',
-        },
-        GEMINI_API_KEY
-      );
-      if (xPlans[0]) {
-        const pIns = db
-          .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
-          .run(myt.dateStr, 'x_main', xPlans[0].title, xPlans[0].theme, xPlans[0].seoKeywords || '', 'NONE', 'PLANNED');
-        const { posts } = await generateTwitterAuthorityDraft(xPlans[0], GEMINI_API_KEY);
+      const xProj = db
+        .prepare(`
+          SELECT p.* FROM projects p
+          WHERE p.status = 'active'
+            AND NOT EXISTS (
+              SELECT 1 FROM queue q
+              WHERE q.account_role = 'x_main' AND q.source_type = 'project' AND q.source_id = p.id
+                AND q.status IN ('DRAFT', 'APPROVED', 'SCHEDULED', 'PUBLISHED')
+            )
+          ORDER BY p.id ASC LIMIT 1
+        `)
+        .get();
+      if (xProj) {
+        const { posts } = await generateTwitterProjectDraft(xProj, GEMINI_API_KEY);
         const check = validatePostContent({
           accountRole: 'x_main',
           channelId: CHANNELS.x_main.channelId,
           posts,
-          mediaUrl: '',
+          mediaUrl: xProj.image_url || '',
         });
         if (check.ok) {
           const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'x_main');
-          const qIns = db.prepare(
+          db.prepare(
             'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-          ).run('x_main', CHANNELS.x_main.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), '', '', 'APPROVED', scheduledFor);
-          db.prepare("UPDATE daily_plans SET status = 'QUEUED', queue_id = ? WHERE id = ?").run(Number(qIns.lastInsertRowid), Number(pIns.lastInsertRowid));
+          ).run('x_main', CHANNELS.x_main.channelId, 'project', xProj.id, JSON.stringify(posts), '', xProj.image_url || '', 'APPROVED', scheduledFor);
           created++;
+        }
+      } else {
+        const recentX = db
+          .prepare("SELECT planned_title FROM daily_plans WHERE account_role IN ('x_main', 'main', 'fb_main') ORDER BY id DESC LIMIT 20")
+          .all()
+          .map((r) => r.planned_title);
+        const seoX = await getRealtimeSEOContext('corporate').catch(() => ({ keywords: [], trendsMY: [] }));
+        const xPlans = await planDailyThemes(
+          {
+            recentTitles: recentX,
+            seoContext: seoX,
+            count: 1,
+            fallbackTopics: [{ id: null, title: 'Custom Web Engineering vs Bloated Templates', angle: 'Speed and security matter for growing businesses.' }],
+            focusArea: 'design',
+          },
+          GEMINI_API_KEY
+        );
+        if (xPlans[0]) {
+          const pIns = db
+            .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            .run(myt.dateStr, 'x_main', xPlans[0].title, xPlans[0].theme, xPlans[0].seoKeywords || '', 'NONE', 'PLANNED');
+          const { posts } = await generateTwitterAuthorityDraft(xPlans[0], GEMINI_API_KEY);
+          const check = validatePostContent({
+            accountRole: 'x_main',
+            channelId: CHANNELS.x_main.channelId,
+            posts,
+            mediaUrl: '',
+          });
+          if (check.ok) {
+            const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'x_main');
+            const qIns = db.prepare(
+              'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            ).run('x_main', CHANNELS.x_main.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), '', '', 'APPROVED', scheduledFor);
+            db.prepare("UPDATE daily_plans SET status = 'QUEUED', queue_id = ? WHERE id = ?").run(Number(qIns.lastInsertRowid), Number(pIns.lastInsertRowid));
+            created++;
+          }
         }
       }
     }
@@ -523,9 +595,9 @@ const server = http.createServer(async (req, res) => {
           main: 'Threads Utama • Project & Authority (Sen/Rab/Jum)',
           second: 'Threads Second #1 • Bisnis & Operasi (2x/hari)',
           design: 'Threads Second #2 • Website Design (2x/hari)',
-          ig_main: 'IG Utama • Project + Foto (Sen/Rab/Jum)',
-          x_main: 'X Utama • Warm-Up Anti-Ban (Sel/Jum, 1x/hari)',
-          fb_main: 'FB Page Utama • Standby (Menunggu Page siap)',
+          ig_main: 'IG Utama • Nonaktif',
+          x_main: 'X Utama • Warm-Up Anti-Ban + Foto (Sel/Jum)',
+          fb_main: 'FB Page Utama • Corporate + Foto (Sen/Rab/Jum)',
         };
         return {
           role,

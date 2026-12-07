@@ -60,6 +60,7 @@ export function renderAdminHTML() {
     .badge-second { background: #7c3aed; color: #fff; }
     .badge-design { background: #0d9488; color: #fff; }
     .badge-x_main { background: #0f172a; color: #fff; }
+    .badge-x_system { background: #334155; color: #fff; }
     .badge-fb_main { background: #64748b; color: #fff; }
     .badge-PUBLISHED, .badge-SENT { background: #059669; color: #fff; }
     .badge-SENDING { background: #d97706; color: #fff; }
@@ -141,6 +142,7 @@ export function renderAdminHTML() {
     .cal-item.second { border-left-color: #7c3aed; }
     .cal-item.design { border-left-color: #0d9488; }
     .cal-item.x_main { border-left-color: #0f172a; }
+    .cal-item.x_system { border-left-color: #334155; }
     .cal-item.fb_main { border-left-color: #64748b; }
     .cal-item.PUBLISHED { border-left-color: var(--success); }
     .cal-item.FAILED { border-left-color: var(--danger); }
@@ -557,6 +559,7 @@ export function renderAdminHTML() {
           second: '@notabisnis_mij (Threads)',
           design: '@chainasiaconnect.co.id (Threads)',
           x_main: '@mijdigital_my (X)',
+          x_system: '@systemmij (X)',
           fb_main: 'MIJ Digital (FB)',
         };
         document.getElementById('pv-title').textContent =

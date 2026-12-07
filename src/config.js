@@ -57,6 +57,19 @@ export const CHANNELS = {
     requireMedia: false,
     enabled: true,
   },
+  x_system: {
+    role: 'x_system',
+    service: 'twitter',
+    tokenEnv: 'BUFFER_MAIN_SOCIAL_TOKEN',
+    handle: '@systemmij (X)',
+    name: 'System MIJ (X Second - Business Systems)',
+    channelId: '6b1654875ead0a865d406deb',
+    allowedDaysMYT: [1, 4], // Senin & Kamis (2x/minggu warm-up akun baru, terpisah dari x_main)
+    maxPerDay: 1,
+    allowMedia: false,
+    requireMedia: false,
+    enabled: true,
+  },
   fb_main: {
     role: 'fb_main',
     service: 'facebook',

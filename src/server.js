@@ -86,6 +86,8 @@ function computeAutoSlotISO(dateStr, slotIndex, now = new Date(), role = 'second
     ];
   } else if (role === 'x_main') {
     windows = [[15 * 60, 17 * 60 + 30]]; // X Utama sore (Sel/Jum)
+  } else if (role === 'x_system') {
+    windows = [[10 * 60 + 45, 12 * 60 + 15]]; // X System pagi/siang (Sen/Kam)
   } else if (role === 'main') {
     windows = [[14 * 60 + 45, 15 * 60 + 45]]; // Threads Utama
   }
@@ -406,6 +408,50 @@ async function runDailyGenerate() {
     }
   }
 
+  // 6. X / Twitter System (@systemmij): Senin & Kamis (2x/minggu warm-up, Business Systems, tanpa link/hashtag)
+  if (CHANNELS.x_system.enabled && CHANNELS.x_system.allowedDaysMYT.includes(myt.dayOfWeek)) {
+    const hasPendingXS = db
+      .prepare("SELECT id FROM queue WHERE account_role = 'x_system' AND status IN ('DRAFT', 'APPROVED', 'SCHEDULED') LIMIT 1")
+      .get();
+    if (!hasPendingXS) {
+      const recentXS = db
+        .prepare("SELECT planned_title FROM daily_plans WHERE account_role IN ('x_system', 'x_main', 'main', 'fb_main') ORDER BY id DESC LIMIT 20")
+        .all()
+        .map((r) => r.planned_title);
+      const seoXS = await getRealtimeSEOContext('business_system').catch(() => ({ keywords: [], trendsMY: [] }));
+      const xsPlans = await planDailyThemes(
+        {
+          recentTitles: recentXS,
+          seoContext: seoXS,
+          count: 1,
+          fallbackTopics: [{ id: null, title: 'Why Malaysian Clinics Outgrow Manual Booking Tools', angle: 'Automated scheduling cuts no-shows and staff workload.' }],
+          focusArea: 'business',
+        },
+        GEMINI_API_KEY
+      );
+      if (xsPlans[0]) {
+        const pIns = db
+          .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .run(myt.dateStr, 'x_system', xsPlans[0].title, xsPlans[0].theme, xsPlans[0].seoKeywords || '', 'NONE', 'PLANNED');
+        const { posts } = await generateTwitterAuthorityDraft(xsPlans[0], GEMINI_API_KEY);
+        const check = validatePostContent({
+          accountRole: 'x_system',
+          channelId: CHANNELS.x_system.channelId,
+          posts,
+          mediaUrl: '',
+        });
+        if (check.ok) {
+          const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'x_system');
+          const qIns = db.prepare(
+            'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          ).run('x_system', CHANNELS.x_system.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), '', '', 'APPROVED', scheduledFor);
+          db.prepare("UPDATE daily_plans SET status = 'QUEUED', queue_id = ? WHERE id = ?").run(Number(qIns.lastInsertRowid), Number(pIns.lastInsertRowid));
+          created++;
+        }
+      }
+    }
+  }
+
   addAuditLog('INFO', 'AUTO_GENERATE', '', `Generated ${created} item(s) pada ${myt.isoMYT}`);
   return created;
 }
@@ -599,6 +645,7 @@ const server = http.createServer(async (req, res) => {
           second: 'Threads Second #1 • Bisnis & Operasi (2x/hari)',
           design: 'Threads Second #2 • Website Design (2x/hari)',
           x_main: 'X Utama • Warm-Up Anti-Ban + Foto (Sel/Jum)',
+          x_system: 'X System • Business Systems Warm-Up (Sen/Kam)',
           fb_main: 'FB Page Utama • Corporate + Foto (Sen/Rab/Jum, 2x/hari)',
         };
         return {

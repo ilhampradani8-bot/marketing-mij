@@ -41,7 +41,10 @@ export async function publishToBuffer({ token, channelId, posts, mediaUrl = '', 
 
   const threadsMeta = {};
   if (cleanPosts.length > 1) {
-    threadsMeta.thread = cleanPosts.map((t) => ({ text: t }));
+    threadsMeta.thread = cleanPosts.map((t, idx) => ({
+      text: t,
+      assets: idx === 0 ? assets : [],
+    }));
   }
   if (topicTag && String(topicTag).trim() !== '') {
     threadsMeta.topic = String(topicTag).replace(/^#/, '').trim().slice(0, 50);

@@ -8,7 +8,7 @@ import { db, initDB, MEDIA_DIR } from './db.js';
 import { CHANNELS, getMYTParts } from './config.js';
 import { validatePostContent, checkPublishEligibility, computeJitterTimestamp } from './guardrails.js';
 import { publishToBuffer, getBufferPostStatus } from './bufferClient.js';
-import { generateMainProjectDraft, generateMainAuthorityDraft, generateInstagramProjectDraft, generateTwitterAuthorityDraft, generateTwitterProjectDraft, generateXSystemBriefDraft, generateFacebookPageDraft, generateSecondTopicDraft, generateDesignTopicDraft, planDailyThemes } from './generator.js';
+import { generateMainProjectDraft, generateMainAuthorityDraft, generateInstagramProjectDraft, generateTwitterAuthorityDraft, generateTwitterProjectDraft, generateXSystemBriefDraft, generateFacebookPageDraft, generateGoogleBusinessDraft, generateSecondTopicDraft, generateDesignTopicDraft, planDailyThemes } from './generator.js';
 import { renderAdminHTML } from './ui.js';
 import { getRealtimeSEOContext } from './seoRealtime.js';
 
@@ -33,12 +33,14 @@ const PORT = Number(process.env.PORT || 3060);
 const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || 'https://marketing-mij.chainasiaconnect.co.id').replace(/\/$/, '');
 const BUFFER_API_TOKEN = process.env.BUFFER_API_TOKEN || '';
 const BUFFER_MAIN_SOCIAL_TOKEN = process.env.BUFFER_MAIN_SOCIAL_TOKEN || '';
+const BUFFER_GBP_TOKEN = process.env.BUFFER_GBP_TOKEN || '';
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 
 function getBufferTokenForRole(role) {
   const cfg = CHANNELS[role];
   if (cfg?.tokenEnv === 'BUFFER_MAIN_SOCIAL_TOKEN') return BUFFER_MAIN_SOCIAL_TOKEN;
+  if (cfg?.tokenEnv === 'BUFFER_GBP_TOKEN') return BUFFER_GBP_TOKEN;
   return BUFFER_API_TOKEN;
 }
 
@@ -88,6 +90,8 @@ function computeAutoSlotISO(dateStr, slotIndex, now = new Date(), role = 'second
     windows = [[15 * 60, 17 * 60 + 30]]; // X Utama sore (Sel/Jum)
   } else if (role === 'x_system') {
     windows = [[10 * 60 + 45, 12 * 60 + 15]]; // X System pagi/siang (Sen/Kam)
+  } else if (role === 'gbp_main') {
+    windows = [[11 * 60, 13 * 60]]; // Google Business Profile siang (Sel/Kam)
   } else if (role === 'main') {
     windows = [[14 * 60 + 45, 15 * 60 + 45]]; // Threads Utama
   }
@@ -454,6 +458,102 @@ async function runDailyGenerate() {
     }
   }
 
+  // 7. Google Business Profile (MIJ Digital ENT): Selasa & Kamis (2x/minggu)
+  // Prioritas 1: Project + Foto | Prioritas 2: Bank Content (media_contents + Foto) | Prioritas 3: Authority
+  if (CHANNELS.gbp_main.enabled && CHANNELS.gbp_main.allowedDaysMYT.includes(myt.dayOfWeek)) {
+    const hasPendingGBP = db
+      .prepare("SELECT id FROM queue WHERE account_role = 'gbp_main' AND status IN ('DRAFT', 'APPROVED', 'SCHEDULED') LIMIT 1")
+      .get();
+    if (!hasPendingGBP) {
+      const gbpProj = db
+        .prepare(`
+          SELECT p.* FROM projects p
+          WHERE p.status = 'active'
+            AND NOT EXISTS (
+              SELECT 1 FROM queue q
+              WHERE q.account_role = 'gbp_main' AND q.source_type = 'project' AND q.source_id = p.id
+                AND q.status IN ('DRAFT', 'APPROVED', 'SCHEDULED', 'PUBLISHED')
+            )
+          ORDER BY p.id ASC LIMIT 1
+        `)
+        .get();
+
+      if (gbpProj) {
+        const { posts } = await generateGoogleBusinessDraft(gbpProj, GEMINI_API_KEY);
+        const check = validatePostContent({
+          accountRole: 'gbp_main',
+          channelId: CHANNELS.gbp_main.channelId,
+          posts,
+          mediaUrl: gbpProj.image_url || '',
+        });
+        if (check.ok) {
+          const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'gbp_main');
+          db.prepare(
+            'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          ).run('gbp_main', CHANNELS.gbp_main.channelId, 'project', gbpProj.id, JSON.stringify(posts), '', gbpProj.image_url || '', 'APPROVED', scheduledFor);
+          created++;
+        }
+      } else {
+        const gbpContent = db
+          .prepare('SELECT * FROM media_contents ORDER BY used_count ASC, id ASC LIMIT 1')
+          .get();
+        if (gbpContent) {
+          const { posts } = await generateGoogleBusinessDraft(gbpContent, GEMINI_API_KEY);
+          const check = validatePostContent({
+            accountRole: 'gbp_main',
+            channelId: CHANNELS.gbp_main.channelId,
+            posts,
+            mediaUrl: gbpContent.image_url || '',
+          });
+          if (check.ok) {
+            const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'gbp_main');
+            db.prepare(
+              'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            ).run('gbp_main', CHANNELS.gbp_main.channelId, 'content', gbpContent.id, JSON.stringify(posts), '', gbpContent.image_url || '', 'APPROVED', scheduledFor);
+            db.prepare("UPDATE media_contents SET used_count = used_count + 1, last_used_at = datetime('now') WHERE id = ?").run(gbpContent.id);
+            created++;
+          }
+        } else {
+          const recentGBP = db
+            .prepare("SELECT planned_title FROM daily_plans WHERE account_role IN ('gbp_main', 'main', 'fb_main') ORDER BY id DESC LIMIT 20")
+            .all()
+            .map((r) => r.planned_title);
+          const seoGBP = await getRealtimeSEOContext('corporate').catch(() => ({ keywords: [], trendsMY: [] }));
+          const gbpPlans = await planDailyThemes(
+            {
+              recentTitles: recentGBP,
+              seoContext: seoGBP,
+              count: 1,
+              fallbackTopics: [{ id: null, title: 'Custom Business Systems & Web Development in Malaysia', angle: 'Why Malaysian SMEs choose custom-engineered systems over slow templates.' }],
+              focusArea: 'design',
+            },
+            GEMINI_API_KEY
+          );
+          if (gbpPlans[0]) {
+            const pIns = db
+              .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+              .run(myt.dateStr, 'gbp_main', gbpPlans[0].title, gbpPlans[0].theme, gbpPlans[0].seoKeywords || '', 'RUJUKAN', 'PLANNED');
+            const { posts } = await generateGoogleBusinessDraft(gbpPlans[0], GEMINI_API_KEY);
+            const check = validatePostContent({
+              accountRole: 'gbp_main',
+              channelId: CHANNELS.gbp_main.channelId,
+              posts,
+              mediaUrl: '',
+            });
+            if (check.ok) {
+              const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'gbp_main');
+              const qIns = db.prepare(
+                'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+              ).run('gbp_main', CHANNELS.gbp_main.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), '', '', 'APPROVED', scheduledFor);
+              db.prepare("UPDATE daily_plans SET status = 'QUEUED', queue_id = ? WHERE id = ?").run(Number(qIns.lastInsertRowid), Number(pIns.lastInsertRowid));
+              created++;
+            }
+          }
+        }
+      }
+    }
+  }
+
   addAuditLog('INFO', 'AUTO_GENERATE', '', `Generated ${created} item(s) pada ${myt.isoMYT}`);
   return created;
 }
@@ -649,6 +749,7 @@ const server = http.createServer(async (req, res) => {
           x_main: 'Main X • Safe Warm-Up + Photo (Tue/Fri)',
           x_system: 'X #2 • Business Systems Brief (Mon/Thu)',
           fb_main: 'Main FB Page • Corporate + Photo (Mon/Wed/Fri, 2x/day)',
+          gbp_main: 'Google Business • Projects & Content + Photo (Tue/Thu)',
         };
         return {
           role,
@@ -790,6 +891,37 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, { ok: true, id: Number(resIns.lastInsertRowid) });
     }
 
+    // Media Content Bank endpoints (/api/contents)
+    if (pathname === '/api/contents' && req.method === 'GET') {
+      const items = db.prepare('SELECT * FROM media_contents ORDER BY id DESC LIMIT 100').all();
+      return sendJson(res, { items });
+    }
+    if (pathname === '/api/contents' && req.method === 'POST') {
+      const b = await readJsonBody(req);
+      if (!b.title || !b.description || !b.image_url) {
+        return sendJson(res, { error: 'Title, description, and image are required' }, 400);
+      }
+      const resIns = db
+        .prepare('INSERT INTO media_contents (title, description, category, image_url) VALUES (?, ?, ?, ?)')
+        .run(b.title.trim(), b.description.trim(), (b.category || 'general').trim(), b.image_url.trim());
+      return sendJson(res, { ok: true, id: Number(resIns.lastInsertRowid) });
+    }
+    const contentMatch = pathname.match(/^\/api\/contents\/(\d+)$/);
+    if (contentMatch) {
+      const id = Number(contentMatch[1]);
+      if (req.method === 'PATCH') {
+        const b = await readJsonBody(req);
+        if (!b.title || !b.description) return sendJson(res, { error: 'Title and description are required' }, 400);
+        db.prepare('UPDATE media_contents SET title = ?, description = ?, category = ?, image_url = COALESCE(NULLIF(?, ""), image_url) WHERE id = ?')
+          .run(b.title.trim(), b.description.trim(), (b.category || 'general').trim(), (b.image_url || '').trim(), id);
+        return sendJson(res, { ok: true, id });
+      }
+      if (req.method === 'DELETE') {
+        db.prepare('DELETE FROM media_contents WHERE id = ?').run(id);
+        return sendJson(res, { ok: true });
+      }
+    }
+
     if (pathname === '/api/seo/realtime' && req.method === 'GET') {
       const pillar = url.searchParams.get('pillar') || 'business_system';
       const q = url.searchParams.get('q');
@@ -820,11 +952,12 @@ const server = http.createServer(async (req, res) => {
         }
       };
 
-      const [ch1, ch2] = await Promise.all([
+      const [ch1, ch2, ch3] = await Promise.all([
         fetchOrgChannels(BUFFER_API_TOKEN, '69ec806c98da3108b896ca74'),
         fetchOrgChannels(BUFFER_MAIN_SOCIAL_TOKEN, '69e9e0969b3176a8f53ad458'),
+        fetchOrgChannels(BUFFER_GBP_TOKEN, '6b16a1374aa6fd36d04a6e6c'),
       ]);
-      const bufMap = new Map([...ch1, ...ch2].map((c) => [c.id, c]));
+      const bufMap = new Map([...ch1, ...ch2, ...ch3].map((c) => [c.id, c]));
 
       const perAccount = Object.keys(CHANNELS).map((role) => {
         const cfg = CHANNELS[role];

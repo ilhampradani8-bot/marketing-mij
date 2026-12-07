@@ -42,9 +42,9 @@ export function initDB() {
 
     CREATE TABLE IF NOT EXISTS queue (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      account_role TEXT NOT NULL CHECK(account_role IN ('main', 'second', 'design', 'ig_main', 'x_main', 'x_system', 'fb_main')),
+      account_role TEXT NOT NULL CHECK(account_role IN ('main', 'second', 'design', 'ig_main', 'x_main', 'x_system', 'fb_main', 'gbp_main')),
       channel_id TEXT NOT NULL,
-      source_type TEXT NOT NULL CHECK(source_type IN ('project', 'topic', 'manual')),
+      source_type TEXT NOT NULL CHECK(source_type IN ('project', 'topic', 'manual', 'content')),
       source_id INTEGER DEFAULT NULL,
       posts_json TEXT NOT NULL,
       topic_tag TEXT DEFAULT '',
@@ -84,6 +84,16 @@ export function initDB() {
       queue_id INTEGER DEFAULT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+    CREATE TABLE IF NOT EXISTS media_contents (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'general',
+      image_url TEXT NOT NULL,
+      used_count INTEGER NOT NULL DEFAULT 0,
+      last_used_at TEXT DEFAULT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   try {
@@ -92,17 +102,17 @@ export function initDB() {
     // Kolom sudah ada
   }
 
-  // Migrasi CHECK constraint lama pada queue agar mendukung x_system
+  // Migrasi CHECK constraint lama pada queue agar mendukung gbp_main & source_type 'content'
   const tableSql = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='queue'").get()?.sql || '';
-  if (tableSql && !tableSql.includes("'x_system'")) {
+  if (tableSql && !tableSql.includes("'gbp_main'")) {
     db.exec(`
       PRAGMA foreign_keys=OFF;
       BEGIN TRANSACTION;
       CREATE TABLE queue_new (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        account_role TEXT NOT NULL CHECK(account_role IN ('main', 'second', 'design', 'ig_main', 'x_main', 'x_system', 'fb_main')),
+        account_role TEXT NOT NULL CHECK(account_role IN ('main', 'second', 'design', 'ig_main', 'x_main', 'x_system', 'fb_main', 'gbp_main')),
         channel_id TEXT NOT NULL,
-        source_type TEXT NOT NULL CHECK(source_type IN ('project', 'topic', 'manual')),
+        source_type TEXT NOT NULL CHECK(source_type IN ('project', 'topic', 'manual', 'content')),
         source_id INTEGER DEFAULT NULL,
         posts_json TEXT NOT NULL,
         topic_tag TEXT DEFAULT '',

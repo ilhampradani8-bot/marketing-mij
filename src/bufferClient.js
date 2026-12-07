@@ -75,6 +75,16 @@ export async function publishToBuffer({ token, channelId, service = 'threads', p
         })),
       },
     };
+  } else if (service === 'googlebusiness') {
+    input.metadata = {
+      google: {
+        type: 'whats_new',
+        detailsWhatsNew: {
+          button: 'learn_more',
+          link: 'https://mijdigital.my',
+        },
+      },
+    };
   }
 
   const mutation = `

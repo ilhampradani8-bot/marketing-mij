@@ -62,6 +62,7 @@ export function renderAdminHTML() {
     .badge-x_main { background: #0f172a; color: #fff; }
     .badge-x_system { background: #334155; color: #fff; }
     .badge-fb_main { background: #64748b; color: #fff; }
+    .badge-gbp_main { background: #0284c7; color: #fff; }
     .badge-PUBLISHED, .badge-SENT { background: #059669; color: #fff; }
     .badge-SENDING { background: #d97706; color: #fff; }
     .badge-ERROR { background: #dc2626; color: #fff; }
@@ -142,6 +143,7 @@ export function renderAdminHTML() {
     .cal-item.x_main { border-left-color: #0f172a; }
     .cal-item.x_system { border-left-color: #334155; }
     .cal-item.fb_main { border-left-color: #64748b; }
+    .cal-item.gbp_main { border-left-color: #0284c7; }
     .cal-item.PUBLISHED { border-left-color: var(--success); }
     .cal-item.FAILED { border-left-color: var(--danger); }
 
@@ -194,6 +196,7 @@ export function renderAdminHTML() {
         <button class="secondary burger-btn" onclick="toggleSidebar()">×</button>
       </div>
       <button class="nav-btn active" data-tab="projects" onclick="switchTab('projects')">Projects</button>
+      <button class="nav-btn" data-tab="contents" onclick="switchTab('contents')">Content</button>
       <button class="nav-btn" data-tab="jadwal" onclick="switchTab('jadwal')">Schedule</button>
       <button class="nav-btn" data-tab="analitik" onclick="switchTab('analitik')">Analytics</button>
       <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Logs</button>
@@ -218,12 +221,14 @@ export function renderAdminHTML() {
 
       <div id="top-tabs" class="tabs">
         <button class="nav-btn active" data-tab="projects" onclick="switchTab('projects')">Projects</button>
+        <button class="nav-btn" data-tab="contents" onclick="switchTab('contents')">Content</button>
         <button class="nav-btn" data-tab="jadwal" onclick="switchTab('jadwal')">Schedule</button>
         <button class="nav-btn" data-tab="analitik" onclick="switchTab('analitik')">Analytics</button>
         <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Logs</button>
       </div>
 
       <div id="tab-projects"></div>
+      <div id="tab-contents" class="hidden"></div>
       <div id="tab-jadwal" class="hidden"></div>
       <div id="tab-analitik" class="hidden"></div>
       <div id="tab-logs" class="hidden"></div>
@@ -285,6 +290,39 @@ export function renderAdminHTML() {
     </div>
   </div>
 
+  <!-- Add / Edit Content Modal -->
+  <div id="modal-content" class="modal-backdrop hidden" onclick="if(event.target===this)closeModal('modal-content')">
+    <div class="modal-card">
+      <div class="modal-head">
+        <b id="mc-title">Add Content Photo</b>
+        <button class="secondary" onclick="closeModal('modal-content')">Close</button>
+      </div>
+      <input type="hidden" id="c-id" value="" />
+      <div class="grid-2" style="margin-bottom:0">
+        <div><label>Title</label><input id="c-title" placeholder="e.g. Custom Clinic Dashboard UI" /></div>
+        <div>
+          <label>Category</label>
+          <select id="c-cat">
+            <option value="business_system">Business System</option>
+            <option value="corporate">Corporate Web</option>
+            <option value="personal">Personal Branding</option>
+            <option value="general">General</option>
+          </select>
+        </div>
+      </div>
+      <label>Photo Information / Context</label>
+      <textarea id="c-desc" rows="3" placeholder="Describe what this photo shows so AI writes an accurate post..."></textarea>
+      <label>Upload Photo</label>
+      <input type="file" id="c-file" accept="image/*" />
+      <label>Or Direct HTTPS Image URL</label>
+      <input id="c-image" placeholder="https://..." />
+      <div class="actions" style="justify-content:flex-end;margin-top:6px">
+        <button class="secondary" onclick="closeModal('modal-content')">Cancel</button>
+        <button id="c-save-btn" onclick="saveContent()">Save</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Post Preview Modal -->
   <div id="modal-post-view" class="modal-backdrop hidden" onclick="if(event.target===this)closeModal('modal-post-view')">
     <div class="modal-card">
@@ -306,6 +344,7 @@ export function renderAdminHTML() {
     const TOKEN_KEY = 'mij_admin_token';
     const MODE_KEY = 'mij_nav_mode';
     let projectsCache = [];
+    let contentsCache = [];
 
     function getToken() { return localStorage.getItem(TOKEN_KEY) || ''; }
     function toast(msg) {
@@ -411,7 +450,7 @@ export function renderAdminHTML() {
     }
 
     function switchTab(name) {
-      ['projects', 'jadwal', 'analitik', 'logs'].forEach(t => {
+      ['projects', 'contents', 'jadwal', 'analitik', 'logs'].forEach(t => {
         document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
       });
       document.querySelectorAll('.nav-btn').forEach(b => {
@@ -429,8 +468,8 @@ export function renderAdminHTML() {
         document.getElementById('login-view').classList.add('hidden');
         document.getElementById('app-view').classList.remove('hidden');
         applyNavMode(localStorage.getItem(MODE_KEY) || 'tab');
-        document.getElementById('myt-clock').textContent = status.mytNow + ' • UTM 24/7 Engine (6 Active Accounts)';
-        await Promise.all([loadPushedProjects(), loadCalendar(), loadAnalytics(status), loadLogs()]);
+        document.getElementById('myt-clock').textContent = status.mytNow + ' • UTM 24/7 Engine (7 Active Accounts)';
+        await Promise.all([loadPushedProjects(), loadContents(), loadCalendar(), loadAnalytics(status), loadLogs()]);
       } catch (e) {
         if (e.message !== 'Unauthorized') toast(e.message);
       } finally {
@@ -517,6 +556,105 @@ export function renderAdminHTML() {
       }
     }
 
+    function openNewContentModal() {
+      document.getElementById('mc-title').textContent = 'Add Content Photo';
+      document.getElementById('c-id').value = '';
+      document.getElementById('c-title').value = '';
+      document.getElementById('c-cat').value = 'business_system';
+      document.getElementById('c-desc').value = '';
+      document.getElementById('c-image').value = '';
+      document.getElementById('c-file').value = '';
+      openModal('modal-content');
+    }
+
+    function openEditContentModal(id) {
+      const c = contentsCache.find(x => x.id === id);
+      if (!c) return;
+      document.getElementById('mc-title').textContent = 'Edit Content #' + c.id;
+      document.getElementById('c-id').value = c.id;
+      document.getElementById('c-title').value = c.title || '';
+      document.getElementById('c-cat').value = c.category || 'general';
+      document.getElementById('c-desc').value = c.description || '';
+      document.getElementById('c-image').value = c.image_url || '';
+      document.getElementById('c-file').value = '';
+      openModal('modal-content');
+    }
+
+    async function loadContents() {
+      const data = await api('/api/contents');
+      const items = data.items || [];
+      contentsCache = items;
+      const toolbar = \`
+        <div class="card toolbar">
+          <div>
+            <b>Content Bank (Photos & Info)</b>
+            <span class="subtitle" style="margin-left:8px">Total: <b>\${items.length}</b> (Used automatically for Google Business & updates)</span>
+          </div>
+          <button onclick="openNewContentModal()">Add</button>
+        </div>
+      \`;
+      document.getElementById('tab-contents').innerHTML = toolbar + (items.length === 0
+        ? '<div class="card">No content photos yet. Click <b>Add</b> above.</div>'
+        : '<div class="queue-grid">' + items.map(c => \`
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <b>#\${c.id} \${c.title}</b>
+                <div class="actions">
+                  <span class="badge badge-INFO">Used: \${c.used_count}</span>
+                  <button class="secondary" onclick="openEditContentModal(\${c.id})">Edit</button>
+                  <button class="secondary" onclick="deleteContent(\${c.id})">Delete</button>
+                </div>
+              </div>
+              <div class="subtitle" style="margin:4px 0">\${c.category} • \${c.description}</div>
+              \${c.image_url ? '<img class="preview" src="' + c.image_url + '" />' : ''}
+            </div>
+          \`).join('') + '</div>');
+    }
+
+    async function saveContent() {
+      const editId = document.getElementById('c-id').value;
+      const btn = document.getElementById('c-save-btn');
+      btn.disabled = true;
+      setLoading(true, 'Saving content...');
+      try {
+        let imageUrl = document.getElementById('c-image').value.trim();
+        const fileInput = document.getElementById('c-file');
+        if (fileInput.files.length > 0) {
+          setLoading(true, 'Uploading photo...');
+          const fd = new FormData();
+          fd.append('file', fileInput.files[0]);
+          const up = await api('/api/upload', { method: 'POST', body: fd });
+          imageUrl = up.url;
+        }
+        const payload = {
+          title: document.getElementById('c-title').value,
+          category: document.getElementById('c-cat').value,
+          description: document.getElementById('c-desc').value,
+          image_url: imageUrl,
+        };
+        if (editId) {
+          await api('/api/contents/' + editId, { method: 'PATCH', body: JSON.stringify(payload) });
+          toast('Content updated');
+        } else {
+          await api('/api/contents', { method: 'POST', body: JSON.stringify(payload) });
+          toast('Content saved');
+        }
+        closeModal('modal-content');
+        await loadContents();
+      } catch (e) { toast(e.message); }
+      finally { btn.disabled = false; setLoading(false); }
+    }
+
+    async function deleteContent(id) {
+      setLoading(true, 'Deleting...');
+      try {
+        await api('/api/contents/' + id, { method: 'DELETE' });
+        toast('Deleted');
+        await loadContents();
+      } catch (e) { toast(e.message); }
+      finally { setLoading(false); }
+    }
+
     async function createTopic() {
       setLoading(true, 'Saving topic...');
       try {
@@ -548,6 +686,7 @@ export function renderAdminHTML() {
           x_main: '@mijdigital_my (X)',
           x_system: '@systemmij (X)',
           fb_main: 'MIJ Digital (FB)',
+          gbp_main: 'MIJ Digital ENT (GBP)',
         };
         document.getElementById('pv-title').textContent =
           (handleMap[item.account_role] || item.account_role) + ' • #' + item.id;

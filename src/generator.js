@@ -430,6 +430,51 @@ Pulangkan JSON tepat: {"post": "teks postingan facebook lengkap"}`;
 }
 
 /**
+ * Google Business Profile (MIJ Digital ENT) — Main Authority Prompt (What's New + Photo).
+ * Supports Project items, Media Content Bank items, or Authority topics.
+ */
+export async function generateGoogleBusinessDraft(sourceItem, geminiApiKey = '') {
+  const isProject = Boolean(sourceItem.client_type);
+  const isContent = Boolean(sourceItem.description && !isProject);
+  const contextText = isProject
+    ? `Project Showcase: ${sourceItem.name} (${sourceItem.client_type}). Problem solved: ${sourceItem.problem_solved}. Custom solution: ${sourceItem.solution_summary}.`
+    : isContent
+      ? `Visual Content Highlight: ${sourceItem.title}. Context & details: ${sourceItem.description} (Category: ${sourceItem.category || 'custom web & systems'}).`
+      : `Topic: ${sourceItem.title}. Angle: ${sourceItem.theme || sourceItem.angle || ''}`;
+
+  if (geminiApiKey) {
+    try {
+      const prompt = `You are the Official Brand Strategist for MIJ Digital ENT (mijdigital.my) posting a "What's New" update on Google Business Profile (Google Search & Google Maps Malaysia).
+
+IDENTITY & OFFERINGS:
+- Company: MIJ Digital ENT — Custom Web & Business Systems Agency in Malaysia.
+- Packages: Personal Branding Website (RM999), Corporate Branding Website (RM4,999), Custom Business System (Custom pricing). Includes 1-year free maintenance and 50/50 payment.
+
+TASK:
+Write 1 authoritative, Local-SEO-friendly Google Business Profile update (100–160 words, MAX 1200 CHARACTERS) in clean, professional Business English based on:
+${contextText}
+
+RULES:
+- Highlight custom code quality, speed, security, and practical business value for Malaysian SMEs, clinics, and companies.
+- Naturally include relevant local search terms (e.g., "custom website Malaysia", "business system", "booking system").
+- End professionally inviting readers to click the Learn More button or visit mijdigital.my.
+- NO hashtags, NO owner personal identity, NO free calculator promises.
+
+Return exact JSON: {"post": "google business profile post text"}`;
+      const parsed = await callGeminiRaw(geminiApiKey, prompt);
+      if (parsed?.post) return { posts: [String(parsed.post).replace(/#\S+/g, '').trim().slice(0, 1350)], topicTag: '' };
+    } catch {}
+  }
+
+  return {
+    posts: [
+      `MIJ Digital ENT builds custom-coded websites and business systems from scratch for Malaysian companies, clinics, and agencies—with zero bloated WordPress templates.\n\n${isProject ? `${sourceItem.name}: ${sourceItem.solution_summary}.` : (isContent ? `${sourceItem.title}: ${sourceItem.description}` : sourceItem.title)}\n\nAll packages include 1-year free maintenance, fast cloud hosting, and flexible 50/50 milestone payments. Click Learn More to explore our solutions at mijdigital.my.`,
+    ],
+    topicTag: '',
+  };
+}
+
+/**
  * Second Account (@notabisnis_mij) — Chief Editor of "Nota Bisnes".
  * 100% English, 3-part thread (reply chain), max 280 chars per part, DISKUSI or pinned-profile RUJUKAN.
  */

@@ -83,6 +83,19 @@ export const CHANNELS = {
     requireMedia: false,
     enabled: true, // Aktif
   },
+  gbp_main: {
+    role: 'gbp_main',
+    service: 'googlebusiness',
+    tokenEnv: 'BUFFER_GBP_TOKEN',
+    handle: 'MIJ Digital ENT (GBP)',
+    name: 'MIJ Digital ENT (Google Business)',
+    channelId: '6b16a2185ead0a865d43d921',
+    allowedDaysMYT: [2, 4], // Selasa & Kamis (2x/minggu)
+    maxPerDay: 1,
+    allowMedia: true,
+    requireMedia: false,
+    enabled: true,
+  },
 };
 
 export const ALLOWED_CHANNEL_IDS = new Set(
@@ -98,6 +111,7 @@ export const RULES = {
   MAX_CHARS_PER_POST: 500,
   MAX_CHARS_TWITTER: 260,
   MAX_CHARS_FACEBOOK: 2000,
+  MAX_CHARS_GBP: 1400,
   JITTER_MIN_MINUTES: 15,
   JITTER_MAX_MINUTES: 75,
 };

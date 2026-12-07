@@ -22,7 +22,9 @@ export function validatePostContent({ accountRole, channelId, posts, mediaUrl })
       ? (cfg.role === 'x_system' ? 270 : RULES.MAX_CHARS_TWITTER)
       : cfg.service === 'facebook'
         ? RULES.MAX_CHARS_FACEBOOK
-        : RULES.MAX_CHARS_PER_POST;
+        : cfg.service === 'googlebusiness'
+          ? RULES.MAX_CHARS_GBP
+          : RULES.MAX_CHARS_PER_POST;
 
   if (!Array.isArray(posts) || posts.length === 0) {
     errors.push('Konten posts minimal 1 segmen teks.');

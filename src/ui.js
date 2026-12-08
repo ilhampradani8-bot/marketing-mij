@@ -927,29 +927,23 @@ export function renderAdminHTML() {
         const [ideasRes, jobsRes] = await Promise.all([api('/api/video/ideas'), api('/api/video/jobs')]);
         const ideas = ideasRes.items || [];
         const jobs = jobsRes.items || [];
-        const topCard = '<div class="card"><div class="row-between"><div><h3 style="margin:0">YouTube Shorts Studio (MIJ Digital)</h3><div class="subtitle">Isolated Video Engine (marketing-mij-video.service) • English Shorts • Real-Time SEO + Anti-Duplicate</div></div><button onclick="genVideoIdeas()">+ Generate 2 SEO Ideas</button></div></div>';
+        const topCard = '<div class="card"><div class="row-between"><div><h3 style="margin:0">YouTube Shorts Studio (MIJ Digital)</h3><div class="subtitle">Isolated Video Engine (marketing-mij-video.service) • English Shorts • Real-Time SEO + Anti-Duplicate</div></div></div></div>';
 
         const jobsHtml = '<div class="card"><h3 style="margin-top:0">Rendered Videos & Shorts (' + jobs.length + ')</h3>' + (jobs.length === 0 ? '<div class="subtitle">No rendered videos yet.</div>' : jobs.map(j => {
-          const badge = j.status === 'PUBLISHED' ? '<span class="badge badge-PUBLISHED">PUBLISHED</span>' : '<span class="badge badge-APPROVED">' + j.status + '</span>';
-          const pushBtn = j.status === 'READY' ? '<button onclick="pushJobToYT(' + j.id + ')">Push YT Shorts</button>' : '';
-          return '<div class="card" style="background:var(--surface-2);margin-bottom:8px"><div class="row-between"><div><b>' + j.title.replace(/</g, '&lt;') + '</b> ' + badge + '<div class="subtitle">Style: ' + j.style_id + ' • ' + Math.round(j.duration_sec) + 's' + (j.youtube_post_id ? ' • Buffer ID: ' + j.youtube_post_id : '') + '</div></div><div class="actions"><a href="' + j.watch_url + '" target="_blank"><button class="secondary">Watch</button></a>' + pushBtn + '</div></div><div style="font-size:0.82rem;margin-top:6px;white-space:pre-wrap;color:var(--muted)">' + (j.caption_text || '').replace(/</g, '&lt;') + '</div></div>';
+          const badgeCls = j.status === 'PUBLISHED' ? 'PUBLISHED' : (j.status === 'PUBLISH_FAILED' || j.status === 'FAILED' ? 'ERROR' : 'APPROVED');
+          const badge = '<span class="badge badge-' + badgeCls + '">' + j.status + '</span>';
+          const pushBtn = (j.status === 'READY' || j.status === 'PUBLISH_FAILED') ? '<button onclick="pushJobToYT(' + j.id + ')">' + (j.status === 'PUBLISH_FAILED' ? 'Retry YT Shorts' : 'Push YT Shorts') + '</button>' : '';
+          const timeMYT = (j.updated_myt || j.created_myt || j.created_at || '') + ' MYT';
+          const errHtml = j.error_message ? '<div style="color:#dc2626;font-size:0.78rem;margin-top:4px">Error: ' + String(j.error_message).replace(/</g, '&lt;') + '</div>' : '';
+          return '<div class="card" style="background:var(--surface-2);margin-bottom:8px"><div class="row-between"><div><b>' + j.title.replace(/</g, '&lt;') + '</b> ' + badge + '<div class="subtitle">Style: ' + j.style_id + ' • ' + Math.round(j.duration_sec) + 's • ' + timeMYT + (j.youtube_post_id ? ' • Buffer ID: ' + j.youtube_post_id : '') + '</div></div><div class="actions"><a href="' + j.watch_url + '" target="_blank"><button class="secondary">Watch</button></a>' + pushBtn + '</div></div>' + errHtml + '<div style="font-size:0.82rem;margin-top:6px;white-space:pre-wrap;color:var(--muted)">' + (j.caption_text || '').replace(/</g, '&lt;') + '</div></div>';
         }).join('')) + '</div>';
 
-        const ideasHtml = '<div class="card"><h3 style="margin-top:0">Organic SEO Video Ideas (' + ideas.length + ')</h3>' + (ideas.length === 0 ? '<div class="subtitle">No ideas yet.</div>' : ideas.map(i => '<div style="padding:8px 0;border-bottom:1px solid var(--border)"><div class="row-between"><b>' + i.title.replace(/</g, '&lt;') + '</b><span class="badge">' + i.style_id + ' · ' + i.status + '</span></div><div class="subtitle">SEO: ' + (i.seo_keyword || '-') + ' • ' + (i.layman_analogy || '').replace(/</g, '&lt;') + '</div></div>').join('')) + '</div>';
+        const ideasHtml = '<div class="card"><h3 style="margin-top:0">Organic SEO Video Ideas (' + ideas.length + ')</h3>' + (ideas.length === 0 ? '<div class="subtitle">No ideas yet.</div>' : ideas.map(i => '<div style="padding:8px 0;border-bottom:1px solid var(--border)"><div class="row-between"><b>' + i.title.replace(/</g, '&lt;') + '</b><span class="badge">' + i.style_id + ' · ' + i.status + '</span></div><div class="subtitle">' + (i.created_myt || i.created_at || '') + ' MYT • SEO: ' + (i.seo_keyword || '-') + ' • ' + (i.layman_analogy || '').replace(/</g, '&lt;') + '</div></div>').join('')) + '</div>';
 
         document.getElementById('tab-youtube').innerHTML = topCard + jobsHtml + ideasHtml;
       } catch (e) {
         document.getElementById('tab-youtube').innerHTML = '<div class="card">Error loading YouTube tab: ' + e.message + '</div>';
       }
-    }
-
-    async function genVideoIdeas() {
-      setLoading(true, 'Generating organic SEO video ideas...');
-      try {
-        await api('/api/video/ideas/generate', { method: 'POST', body: JSON.stringify({ count: 2, language: 'en' }) });
-        toast('2 new SEO video ideas generated');
-        await loadYouTube();
-      } catch (e) { toast(e.message); } finally { setLoading(false); }
     }
 
     async function pushJobToYT(jobRowId) {

@@ -937,7 +937,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/video/ideas' && req.method === 'GET') {
-      const items = videoDb.prepare('SELECT * FROM video_ideas ORDER BY id DESC LIMIT 50').all();
+      const items = videoDb
+        .prepare("SELECT *, datetime(created_at, '+8 hours') AS created_myt FROM video_ideas ORDER BY id DESC LIMIT 50")
+        .all();
       return sendJson(res, { items });
     }
 
@@ -953,7 +955,11 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/video/jobs' && req.method === 'GET') {
-      const items = videoDb.prepare('SELECT * FROM video_jobs ORDER BY id DESC LIMIT 50').all();
+      const items = videoDb
+        .prepare(
+          "SELECT *, datetime(created_at, '+8 hours') AS created_myt, datetime(updated_at, '+8 hours') AS updated_myt FROM video_jobs ORDER BY id DESC LIMIT 50"
+        )
+        .all();
       return sendJson(res, { items });
     }
 

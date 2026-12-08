@@ -195,7 +195,8 @@ async function runDailyGenerate() {
 
   // 3. Akun Utama (@mijdigital.my): Senin/Rabu/Jumat
   // Prioritas 1: Project yang BELUM di-push (anti-dobel via is_pushed = 0)
-  // Prioritas 2: Jika tidak ada project baru, otomatis buat konten otoritas brand (tanpa menunggu project)
+  // Prioritas 2: Bank Content (tabel media_contents + Foto)
+  // Prioritas 3: Jika tidak ada project/content, otomatis buat konten otoritas brand
   if (CHANNELS.main.allowedDaysMYT.includes(myt.dayOfWeek)) {
     const proj = db
       .prepare(`
@@ -230,38 +231,77 @@ async function runDailyGenerate() {
         .prepare("SELECT id FROM queue WHERE account_role = 'main' AND status IN ('DRAFT', 'APPROVED', 'SCHEDULED') LIMIT 1")
         .get();
       if (!hasPendingMain) {
-        const recentMain = db
-          .prepare("SELECT planned_title FROM daily_plans WHERE account_role = 'main' ORDER BY id DESC LIMIT 20")
-          .all()
-          .map((r) => r.planned_title);
-        const seoMain = await getRealtimeSEOContext('corporate').catch(() => ({ keywords: [], trendsMY: [] }));
-        const fallbackMain = [{
-          id: null,
-          title: 'Why Custom Code Websites Outperform Slow Templates for Malaysian Brands',
-          angle: 'Explain speed, security, and B2B conversion advantages of custom-engineered web systems.',
-        }];
-        const mainPlans = await planDailyThemes(
-          { recentTitles: recentMain, seoContext: seoMain, count: 1, fallbackTopics: fallbackMain, focusArea: 'design' },
-          GEMINI_API_KEY
-        );
-        if (mainPlans[0]) {
-          const pIns = db
-            .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            .run(myt.dateStr, 'main', mainPlans[0].title, mainPlans[0].theme, mainPlans[0].seoKeywords || '', 'RUJUKAN', 'PLANNED');
-          const { posts, topicTag } = await generateMainAuthorityDraft(mainPlans[0], GEMINI_API_KEY);
+        const mainContent = db
+          .prepare(`
+            SELECT m.* FROM media_contents m
+            WHERE NOT EXISTS (
+              SELECT 1 FROM queue q
+              WHERE q.account_role = 'main' AND q.source_type = 'content' AND q.source_id = m.id
+                AND q.status IN ('DRAFT', 'APPROVED', 'SCHEDULED')
+            )
+            ORDER BY m.used_count ASC, m.id ASC LIMIT 1
+          `)
+          .get();
+
+        if (mainContent) {
+          const { posts, topicTag } = await generateMainProjectDraft(
+            {
+              title: mainContent.title,
+              description: mainContent.description,
+              summary: mainContent.description,
+              category: mainContent.category,
+              url: 'https://mijdigital.my',
+            },
+            GEMINI_API_KEY
+          );
           const check = validatePostContent({
             accountRole: 'main',
             channelId: CHANNELS.main.channelId,
             posts,
-            mediaUrl: '',
+            mediaUrl: mainContent.image_url || '',
           });
           if (check.ok) {
             const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'main');
-            const qIns = db.prepare(
+            db.prepare(
               'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            ).run('main', CHANNELS.main.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), topicTag || '', '', 'APPROVED', scheduledFor);
-            db.prepare("UPDATE daily_plans SET status = 'QUEUED', queue_id = ? WHERE id = ?").run(Number(qIns.lastInsertRowid), Number(pIns.lastInsertRowid));
+            ).run('main', CHANNELS.main.channelId, 'content', mainContent.id, JSON.stringify(posts), topicTag || '', mainContent.image_url || '', 'APPROVED', scheduledFor);
+            db.prepare("UPDATE media_contents SET used_count = used_count + 1, last_used_at = datetime('now') WHERE id = ?").run(mainContent.id);
             created++;
+          }
+        } else {
+          const recentMain = db
+            .prepare("SELECT planned_title FROM daily_plans WHERE account_role = 'main' ORDER BY id DESC LIMIT 20")
+            .all()
+            .map((r) => r.planned_title);
+          const seoMain = await getRealtimeSEOContext('corporate').catch(() => ({ keywords: [], trendsMY: [] }));
+          const fallbackMain = [{
+            id: null,
+            title: 'Why Custom Code Websites Outperform Slow Templates for Malaysian Brands',
+            angle: 'Explain speed, security, and B2B conversion advantages of custom-engineered web systems.',
+          }];
+          const mainPlans = await planDailyThemes(
+            { recentTitles: recentMain, seoContext: seoMain, count: 1, fallbackTopics: fallbackMain, focusArea: 'design' },
+            GEMINI_API_KEY
+          );
+          if (mainPlans[0]) {
+            const pIns = db
+              .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+              .run(myt.dateStr, 'main', mainPlans[0].title, mainPlans[0].theme, mainPlans[0].seoKeywords || '', 'RUJUKAN', 'PLANNED');
+            const { posts, topicTag } = await generateMainAuthorityDraft(mainPlans[0], GEMINI_API_KEY);
+            const check = validatePostContent({
+              accountRole: 'main',
+              channelId: CHANNELS.main.channelId,
+              posts,
+              mediaUrl: '',
+            });
+            if (check.ok) {
+              const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'main');
+              const qIns = db.prepare(
+                'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+              ).run('main', CHANNELS.main.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), topicTag || '', '', 'APPROVED', scheduledFor);
+              db.prepare("UPDATE daily_plans SET status = 'QUEUED', queue_id = ? WHERE id = ?").run(Number(qIns.lastInsertRowid), Number(pIns.lastInsertRowid));
+              created++;
+            }
           }
         }
       }

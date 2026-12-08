@@ -29,114 +29,184 @@ const MAX_VIDEOS_PER_DAY = 3;
 const MIN_GAP_MINUTES = 240; // Jeda minimal 4 jam antar upload YouTube Shorts (3 slot: ~10:00, ~15:00, ~20:00 MYT)
 const DAILY_SLOTS_MINUTES = [10 * 60, 15 * 60, 20 * 60];
 
+let isCycleRunning = false;
+
+// Recovery otomatis saat worker start: kembalikan job 'RENDERING' yang terputus ke 'PARTIAL' agar bisa lanjut dari checkpoint
+function recoverInterruptedJobs() {
+  const stuck = videoDb.prepare(`UPDATE video_ideas SET status = 'PARTIAL' WHERE status = 'RENDERING'`).run();
+  if (stuck.changes > 0) {
+    console.log(`[marketing-mij-video] Recovered ${stuck.changes} interrupted idea(s) to PARTIAL for checkpoint resume.`);
+  }
+}
+
 function countTodayJobsMYT() {
   const { dateStr } = getMYTParts();
   const row = videoDb
-    .prepare(`SELECT COUNT(*) AS cnt FROM video_jobs WHERE status IN ('READY','PUBLISHED') AND substr(datetime(created_at, '+8 hours'), 1, 10) = ?`)
+    .prepare(`SELECT COUNT(*) AS cnt FROM video_jobs WHERE status IN ('READY','PUBLISHED','PUBLISH_FAILED') AND substr(datetime(created_at, '+8 hours'), 1, 10) = ?`)
     .get(dateStr);
   return Number(row?.cnt || 0);
 }
 
 function minutesSinceLastJob() {
-  const row = videoDb.prepare(`SELECT created_at FROM video_jobs ORDER BY id DESC LIMIT 1`).get();
+  const row = videoDb.prepare(`SELECT created_at FROM video_jobs WHERE status IN ('READY','PUBLISHED','PUBLISH_FAILED') ORDER BY id DESC LIMIT 1`).get();
   if (!row?.created_at) return 9999;
   const lastMs = Date.parse(row.created_at.replace(' ', 'T') + 'Z');
   return Math.floor((Date.now() - lastMs) / 60000);
 }
 
-export async function runOneVideoCycle({ autoPublishYouTube = true, force = false } = {}) {
-  const { minutesOfDay } = getMYTParts();
-  if (!force) {
-    const todayCount = countTodayJobsMYT();
-    if (todayCount >= MAX_VIDEOS_PER_DAY) return { skipped: 'daily_quota_reached' };
-    const nextSlot = DAILY_SLOTS_MINUTES[todayCount] ?? (20 * 60);
-    if (minutesOfDay < nextSlot || minutesOfDay > 22 * 60) return { skipped: 'waiting_for_slot', nextSlot };
-    if (minutesSinceLastJob() < MIN_GAP_MINUTES) return { skipped: 'cooldown_active' };
-  }
-
-  // 1. Pastikan ada batch ide organik harian MYT (minimal 2 ide baru per hari, anti-duplikat + SEO)
-  const { dateStr } = getMYTParts();
-  const todayIdeasCount = Number(
-    videoDb.prepare(`SELECT COUNT(*) AS cnt FROM video_ideas WHERE language = 'en' AND substr(datetime(created_at, '+8 hours'), 1, 10) = ?`).get(dateStr)?.cnt || 0
-  );
-  if (todayIdeasCount < MAX_VIDEOS_PER_DAY) {
-    await generateOrganicVideoIdeas({ count: MAX_VIDEOS_PER_DAY - todayIdeasCount, pillar: 'auto', language: 'en', geminiApiKey: GEMINI_API_KEY });
-  }
-  let idea = videoDb.prepare(`SELECT * FROM video_ideas WHERE status = 'NEW' AND language = 'en' ORDER BY id ASC LIMIT 1`).get();
-  if (!idea) {
-    const gen = await generateOrganicVideoIdeas({ count: 1, pillar: 'auto', language: 'en', geminiApiKey: GEMINI_API_KEY });
-    idea = gen.ideas?.[0] || null;
-  }
-  if (!idea) throw new Error('Gagal membuat ide video organik.');
-
-  videoDb.prepare(`UPDATE video_ideas SET status = 'RENDERING' WHERE id = ?`).run(idea.id);
-  const topicWithContext = `${idea.title}. Hook: ${idea.hook_angle}. Layman analogy: ${idea.layman_analogy}`;
+async function retryPendingYouTubePush() {
+  if (!BUFFER_GBP_TOKEN || !CHANNELS.yt_main?.enabled) return null;
+  const pendingJob = videoDb.prepare(`SELECT * FROM video_jobs WHERE status = 'PUBLISH_FAILED' ORDER BY id ASC LIMIT 1`).get();
+  if (!pendingJob || !pendingJob.video_url) return null;
 
   try {
-    // 2. Render video English vertical 1080x1920 + caption siap feed
-    const res = await generateAutoVideo({
-      topic: topicWithContext,
-      styleId: idea.style_id === 'assembly-line-diagram' ? 'assembly-line-diagram' : 'midcentury-toon',
-      language: 'en',
-      voiceGender: 'female',
-      aspect: 'vertical',
-      fps: 24,
-      grain: 1,
-      sceneCount: 10,
-      brand: 'MIJ Digital',
-      geminiApiKey: GEMINI_API_KEY,
-      mediaDir: MEDIA_DIR,
-      publicBaseUrl: PUBLIC_BASE_URL,
+    const ytResult = await publishToBuffer({
+      token: BUFFER_GBP_TOKEN,
+      channelId: CHANNELS.yt_main.channelId,
+      service: 'youtube',
+      posts: [pendingJob.caption_text || pendingJob.caption_title],
+      mediaUrl: pendingJob.video_url,
+      videoTitle: pendingJob.caption_title,
     });
-
-    const captionTitle = res.caption?.title || `${res.title} #Shorts`;
-    const captionFull = [res.caption?.caption || '', (res.caption?.hashtags || []).join(' ')].filter(Boolean).join('\n\n');
-
-    videoDb.prepare(`
-      INSERT INTO video_jobs (idea_id, job_id, title, style_id, mp4_key, video_url, watch_url, caption_title, caption_text, hashtags, duration_sec, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'READY')
-    `).run(
-      idea.id,
-      res.jobId,
-      res.title,
-      res.style.id,
-      res.key,
-      res.videoUrl,
-      res.watchUrl,
-      captionTitle,
-      captionFull,
-      JSON.stringify(res.caption?.hashtags || []),
-      res.durationSec
+    videoDb.prepare(`UPDATE video_jobs SET status = 'PUBLISHED', youtube_post_id = ?, error_message = '', updated_at = datetime('now') WHERE id = ?`).run(
+      ytResult.id || '',
+      pendingJob.id
     );
-
-    let ytResult = null;
-    if (autoPublishYouTube && BUFFER_GBP_TOKEN && CHANNELS.yt_main?.enabled) {
-      ytResult = await publishToBuffer({
-        token: BUFFER_GBP_TOKEN,
-        channelId: CHANNELS.yt_main.channelId,
-        service: 'youtube',
-        posts: [captionFull || captionTitle],
-        mediaUrl: res.videoUrl,
-        videoTitle: captionTitle,
-      });
-      videoDb.prepare(`UPDATE video_jobs SET status = 'PUBLISHED', youtube_post_id = ?, updated_at = datetime('now') WHERE job_id = ?`).run(
-        ytResult.id || '',
-        res.jobId
-      );
-      if (ytResult.id) {
-        // Cek status awal dari Buffer
-        const st = await getBufferPostStatus(BUFFER_GBP_TOKEN, ytResult.id).catch(() => null);
-        if (st) ytResult.statusCheck = st;
-      }
-    }
-
-    videoDb.prepare(`UPDATE video_ideas SET status = 'RENDERED' WHERE id = ?`).run(idea.id);
-    return { ok: true, idea, video: res, youtube: ytResult };
+    return { retried: true, jobId: pendingJob.job_id, youtube: ytResult };
   } catch (err) {
-    videoDb.prepare(`UPDATE video_ideas SET status = 'FAILED' WHERE id = ?`).run(idea.id);
-    throw err;
+    videoDb.prepare(`UPDATE video_jobs SET error_message = ?, updated_at = datetime('now') WHERE id = ?`).run(
+      String(err.message || err).slice(0, 300),
+      pendingJob.id
+    );
+    return { retried: false, error: err.message };
   }
 }
+
+export async function runOneVideoCycle({ autoPublishYouTube = true, force = false } = {}) {
+  if (isCycleRunning) return { skipped: 'already_running' };
+  isCycleRunning = true;
+
+  try {
+    // 0. Jika ada video yang sudah jadi (.mp4) tapi gagal push ke YouTube, retry push dulu tanpa render ulang!
+    if (autoPublishYouTube) {
+      const retryRes = await retryPendingYouTubePush();
+      if (retryRes?.retried) return { ok: true, resumedPublish: retryRes };
+    }
+
+    const { dateStr, minutesOfDay } = getMYTParts();
+    if (!force) {
+      const todayCount = countTodayJobsMYT();
+      if (todayCount >= MAX_VIDEOS_PER_DAY) return { skipped: 'daily_quota_reached' };
+      const nextSlot = DAILY_SLOTS_MINUTES[todayCount] ?? (20 * 60);
+      if (minutesOfDay < nextSlot || minutesOfDay > 22 * 60) return { skipped: 'waiting_for_slot', nextSlot };
+      if (minutesSinceLastJob() < MIN_GAP_MINUTES) return { skipped: 'cooldown_active' };
+    }
+
+    // 1. Pastikan ada batch ide organik harian MYT (minimal 3 ide baru per hari, anti-duplikat + SEO)
+    const todayIdeasCount = Number(
+      videoDb.prepare(`SELECT COUNT(*) AS cnt FROM video_ideas WHERE language = 'en' AND substr(datetime(created_at, '+8 hours'), 1, 10) = ?`).get(dateStr)?.cnt || 0
+    );
+    if (todayIdeasCount < MAX_VIDEOS_PER_DAY) {
+      await generateOrganicVideoIdeas({ count: MAX_VIDEOS_PER_DAY - todayIdeasCount, pillar: 'auto', language: 'en', geminiApiKey: GEMINI_API_KEY });
+    }
+
+    // Prioritaskan resume ide 'PARTIAL' (yang terputus di tengah) sebelum ide 'NEW'
+    let idea = videoDb.prepare(`SELECT * FROM video_ideas WHERE status = 'PARTIAL' AND language = 'en' ORDER BY id ASC LIMIT 1`).get();
+    if (!idea) {
+      idea = videoDb.prepare(`SELECT * FROM video_ideas WHERE status = 'NEW' AND language = 'en' ORDER BY id ASC LIMIT 1`).get();
+    }
+    if (!idea) {
+      const gen = await generateOrganicVideoIdeas({ count: 1, pillar: 'auto', language: 'en', geminiApiKey: GEMINI_API_KEY });
+      idea = gen.ideas?.[0] || null;
+    }
+    if (!idea) throw new Error('Gagal membuat ide video organik.');
+
+    videoDb.prepare(`UPDATE video_ideas SET status = 'RENDERING' WHERE id = ?`).run(idea.id);
+    const topicWithContext = `${idea.title}. Hook: ${idea.hook_angle}. Layman analogy: ${idea.layman_analogy}`;
+
+    try {
+      // 2. Render dengan 5-stage checkpoint resume (skip tahap yang sudah aman!)
+      const res = await generateAutoVideo({
+        topic: topicWithContext,
+        styleId: idea.style_id === 'assembly-line-diagram' ? 'assembly-line-diagram' : 'midcentury-toon',
+        language: 'en',
+        voiceGender: 'female',
+        aspect: 'vertical',
+        fps: 24,
+        grain: 1,
+        sceneCount: 10,
+        brand: 'MIJ Digital',
+        geminiApiKey: GEMINI_API_KEY,
+        mediaDir: MEDIA_DIR,
+        publicBaseUrl: PUBLIC_BASE_URL,
+        resumeJobId: idea.last_job_id || '',
+        onJobInit: (jid) => {
+          videoDb.prepare(`UPDATE video_ideas SET last_job_id = ? WHERE id = ?`).run(jid, idea.id);
+        },
+      });
+
+      const captionTitle = res.caption?.title || `${res.title} #Shorts`;
+      const captionFull = [res.caption?.caption || '', (res.caption?.hashtags || []).join(' ')].filter(Boolean).join('\n\n');
+
+      videoDb.prepare(`
+        INSERT OR REPLACE INTO video_jobs (idea_id, job_id, title, style_id, mp4_key, video_url, watch_url, caption_title, caption_text, hashtags, duration_sec, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'READY')
+      `).run(
+        idea.id,
+        res.jobId,
+        res.title,
+        res.style.id,
+        res.key,
+        res.videoUrl,
+        res.watchUrl,
+        captionTitle,
+        captionFull,
+        JSON.stringify(res.caption?.hashtags || []),
+        res.durationSec
+      );
+
+      videoDb.prepare(`UPDATE video_ideas SET status = 'RENDERED' WHERE id = ?`).run(idea.id);
+
+      let ytResult = null;
+      if (autoPublishYouTube && BUFFER_GBP_TOKEN && CHANNELS.yt_main?.enabled) {
+        try {
+          ytResult = await publishToBuffer({
+            token: BUFFER_GBP_TOKEN,
+            channelId: CHANNELS.yt_main.channelId,
+            service: 'youtube',
+            posts: [captionFull || captionTitle],
+            mediaUrl: res.videoUrl,
+            videoTitle: captionTitle,
+          });
+          videoDb.prepare(`UPDATE video_jobs SET status = 'PUBLISHED', youtube_post_id = ?, error_message = '', updated_at = datetime('now') WHERE job_id = ?`).run(
+            ytResult.id || '',
+            res.jobId
+          );
+          if (ytResult.id) {
+            const st = await getBufferPostStatus({ token: BUFFER_GBP_TOKEN, postId: ytResult.id }).catch(() => null);
+            if (st) ytResult.statusCheck = st;
+          }
+        } catch (pubErr) {
+          // Video .mp4 sudah aman -> tandai PUBLISH_FAILED agar siklus berikutnya langsung retry push tanpa render ulang!
+          videoDb.prepare(`UPDATE video_jobs SET status = 'PUBLISH_FAILED', error_message = ?, updated_at = datetime('now') WHERE job_id = ?`).run(
+            String(pubErr.message || pubErr).slice(0, 300),
+            res.jobId
+          );
+        }
+      }
+
+      return { ok: true, idea, video: res, youtube: ytResult };
+    } catch (err) {
+      // Tandai PARTIAL (bukan FAILED permanen) agar siklus berikutnya melanjutkan dari checkpoint yang sudah aman!
+      videoDb.prepare(`UPDATE video_ideas SET status = 'PARTIAL' WHERE id = ?`).run(idea.id);
+      throw err;
+    }
+  } finally {
+    isCycleRunning = false;
+  }
+}
+
+recoverInterruptedJobs();
 
 const args = process.argv.slice(2);
 if (args.includes('--once')) {
@@ -144,12 +214,12 @@ if (args.includes('--once')) {
   const out = await runOneVideoCycle({ autoPublishYouTube: autoPush, force: true });
   console.log(JSON.stringify(out, null, 2));
 } else {
-  console.log('[marketing-mij-video] Worker 2 video/hari berjalan terpisah (cek setiap 5 menit)...');
+  console.log('[marketing-mij-video] Worker 3 video/hari (10:00, 15:00, 20:00 MYT) + checkpoint resume aktif...');
   setInterval(() => {
     runOneVideoCycle({ autoPublishYouTube: true, force: false })
       .then((r) => {
-        if (r?.ok) console.log('[marketing-mij-video] Published:', r.video.key, r.youtube?.id || '');
+        if (r?.ok) console.log('[marketing-mij-video] Done:', r.video?.key || r.resumedPublish?.jobId, r.youtube?.id || '');
       })
-      .catch((e) => console.error('[marketing-mij-video] Error:', e.message));
+      .catch((e) => console.error('[marketing-mij-video] Error (will resume from checkpoint):', e.message));
   }, 5 * 60 * 1000);
 }

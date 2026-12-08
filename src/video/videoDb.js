@@ -46,4 +46,8 @@ export function initVideoDB() {
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+
+  try {
+    videoDb.exec(`ALTER TABLE video_ideas ADD COLUMN last_job_id TEXT NOT NULL DEFAULT ''`);
+  } catch {}
 }

@@ -29,58 +29,100 @@ export async function generateAutoVideo({
   geminiApiKey,
   mediaDir,
   publicBaseUrl = '',
+  resumeJobId = '',
+  onJobInit = null,
 }) {
   const resolvedStyleId = !styleId || styleId === 'auto'
     ? 'midcentury-toon'
     : styleId;
   const style = getStyle(resolvedStyleId);
-  const jobId = `vid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const jobId = resumeJobId || `vid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const workDir = path.join(mediaDir, '_jobs', jobId);
   fs.mkdirSync(workDir, { recursive: true });
+  if (typeof onJobInit === 'function') onJobInit(jobId);
 
   const width = aspect === 'horizontal' ? 1920 : 1080;
   const height = aspect === 'horizontal' ? 1080 : 1920;
 
-  // 1. Alur cerita & storyboard berdasarkan STYLE.md asli
-  const script = await generateVideoScript({
-    topic,
-    styleId: style.id,
-    language,
-    brand,
-    sceneCount,
-    geminiApiKey,
-  });
-  fs.writeFileSync(path.join(workDir, 'script.json'), JSON.stringify(script, null, 2), 'utf8');
-
-  // 2. Audio voiceover + BGM + timestamp sinkron -> out/mix.wav
-  const { mixWavPath, srtPath, timings } = await buildAudioTrack({
-    script,
-    workDir,
-    voiceGender,
-    geminiApiKey,
-  });
-
-  // 3. Gunakan engine asli Lemo (midcentury-toon atau assembly-line-diagram) — tidak ada lagi kotak statis
-  if (style.id === 'assembly-line-diagram') {
-    writeLemoAssemblyLineProject({ workDir, script, timings, width, height });
-  } else {
-    writeLemoMidcenturyProject({ workDir, script, timings, width, height });
+  // Checkpoint 1: Script (skip jika script.json sudah ada & valid)
+  const scriptPath = path.join(workDir, 'script.json');
+  let script = null;
+  if (fs.existsSync(scriptPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(scriptPath, 'utf8'));
+      if (parsed?.scenes?.length) script = parsed;
+    } catch {}
+  }
+  if (!script) {
+    script = await generateVideoScript({
+      topic,
+      styleId: style.id,
+      language,
+      brand,
+      sceneCount,
+      geminiApiKey,
+    });
+    fs.writeFileSync(scriptPath, JSON.stringify(script, null, 2), 'utf8');
   }
 
-  // 4. Render & Mux menggunakan core/render/video.mjs + core/render/mux.sh milik Lemo-Opuscar
+  // Checkpoint 2: Audio & Timings (skip jika out/mix.wav & timings.json sudah ada)
+  const mixWavPath = path.join(workDir, 'out', 'mix.wav');
+  const timingsPath = path.join(workDir, 'timings.json');
+  const srtPath = path.join(workDir, 'subtitles.srt');
+  let timings = null;
+  if (fs.existsSync(mixWavPath) && fs.statSync(mixWavPath).size > 10000 && fs.existsSync(timingsPath)) {
+    try {
+      const parsedT = JSON.parse(fs.readFileSync(timingsPath, 'utf8'));
+      if (parsedT?.totalDurationSec > 0 && parsedT?.scenes?.length) timings = parsedT;
+    } catch {}
+  }
+  if (!timings) {
+    const audioOut = await buildAudioTrack({
+      script,
+      workDir,
+      voiceGender,
+      geminiApiKey,
+    });
+    timings = audioOut.timings;
+  }
+
+  // Checkpoint 3: HTML & Lemo Engine files
+  const indexHtmlPath = path.join(workDir, 'index.html');
+  if (!fs.existsSync(indexHtmlPath)) {
+    if (style.id === 'assembly-line-diagram') {
+      writeLemoAssemblyLineProject({ workDir, script, timings, width, height });
+    } else {
+      writeLemoMidcenturyProject({ workDir, script, timings, width, height });
+    }
+  }
+
+  // Checkpoint 4: Render MP4 (skip jika file final .mp4 sudah ada & valid)
   const mp4Key = `${jobId}.mp4`;
   const outputMp4Path = path.join(mediaDir, mp4Key);
-  const [renderInfo, caption] = await Promise.all([
-    renderWithLemo({
+  let renderInfo = { width, height, fps };
+  if (!fs.existsSync(outputMp4Path) || fs.statSync(outputMp4Path).size < 100000) {
+    renderInfo = await renderWithLemo({
       workDir,
       mixWavPath,
       outputMp4Path,
       fps,
       aspect,
       grain,
-    }),
-    generateVideoCaption({ topic, script, brand, geminiApiKey }),
-  ]);
+    });
+  }
+
+  // Checkpoint 5: Caption JSON
+  const captionPath = path.join(workDir, 'caption.json');
+  let caption = null;
+  if (fs.existsSync(captionPath)) {
+    try {
+      caption = JSON.parse(fs.readFileSync(captionPath, 'utf8'));
+    } catch {}
+  }
+  if (!caption) {
+    caption = await generateVideoCaption({ topic, script, brand, geminiApiKey });
+    fs.writeFileSync(captionPath, JSON.stringify(caption, null, 2), 'utf8');
+  }
 
   const stat = fs.statSync(outputMp4Path);
 

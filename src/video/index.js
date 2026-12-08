@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { callGeminiWithRotation } from './geminiClient.js';
 import { generateVideoCaption } from './storyPlanner.js';
 import { getStyle, listStyles, pickBestStyleForTopic } from './styles.js';
 
@@ -10,6 +11,38 @@ const MPT_DIR = '/root/MoneyPrinterTurbo';
 const MPT_PYTHON = path.join(MPT_DIR, '.venv', 'bin', 'python');
 
 export { listStyles, getStyle, pickBestStyleForTopic };
+
+const DEFAULT_B2B_TERMS = [
+  'business meeting',
+  'typing laptop',
+  'using smartphone',
+  'office team',
+  'coffee shop',
+  'online shopping',
+  'entrepreneur working',
+];
+
+async function generateLiteralStockTerms({ topic, geminiApiKey }) {
+  if (!geminiApiKey) return DEFAULT_B2B_TERMS.join(', ');
+  try {
+    const res = await callGeminiWithRotation({
+      apiKey: geminiApiKey,
+      prompt: `Given this business video topic: "${topic}"
+Return 7 literal, concrete 2-word stock video search terms (for Pixabay/Pexels) showing real everyday business owners, founders, offices, shops, laptops, or phones.
+STRICT RULES:
+- Use ONLY literal visual scenes that exist in stock libraries (examples: "typing laptop", "business meeting", "using smartphone", "coffee shop", "office team", "online shopping", "stressed office", "handshake office", "retail store").
+- NEVER use abstract tech words like "SEO", "CTA", "broken links", "digital experience", "conversion", "automation".
+Return exact JSON: {"terms": ["term 1", "term 2", ...]}`,
+      json: true,
+      temperature: 0.4,
+    });
+    const list = Array.isArray(res?.terms)
+      ? res.terms.map((t) => String(t).replace(/[,;\n]/g, ' ').trim()).filter(Boolean).slice(0, 8)
+      : [];
+    if (list.length >= 4) return list.join(', ');
+  } catch {}
+  return DEFAULT_B2B_TERMS.join(', ');
+}
 
 /**
  * Mesin Utama Video: MoneyPrinterTurbo (Groq + Pixabay HD + Edge-TTS + word_by_word pop_spring)
@@ -58,16 +91,20 @@ export async function generateAutoVideo({
             : 'en-US-EmmaMultilingualNeural-Female';
 
     const b2bScriptPrompt =
-      'Write a punchy 25-35 second spoken video script for business owners, founders, and company directors (B2B decision makers). ' +
-      'Structure: (1) 3-second hook about a costly business bottleneck (lost leads, slow checkout, manual admin chaos), ' +
-      '(2) real revenue/time impact for the company, (3) how a custom digital system solves it cleanly, ' +
-      '(4) clear CTA to mijdigital.my. Use natural spoken English, short sentences, concrete visual scenes (office meeting, founder on laptop, retail shop, analytics dashboard), zero emojis.';
+      'Write a punchy 25-35 second spoken video script for business owners, founders, and growing companies. ' +
+      'Tone: soft-selling, relatable, and insightful (NOT pushy or salesy), designed for broad reach and saves/shares. ' +
+      'Structure: (1) strong 3-second relatable hook about an everyday business reality (customers checking your site before trusting you, or late-night inquiries), ' +
+      '(2) quick helpful insight that business owners immediately nod to, (3) subtle, natural takeaway on how smooth digital systems help scale effortlessly, ' +
+      '(4) soft closing mention of mijdigital.my. Use natural spoken English, short sentences, concrete everyday business scenes (founder on laptop, coffee shop owner, office team, smartphone), zero emojis.';
+
+    const videoTermsStr = await generateLiteralStockTerms({ topic, geminiApiKey });
 
     const { stdout } = await execFileAsync(
       MPT_PYTHON,
       [
         'cli.py',
         '--video-subject', topic,
+        '--video-terms', videoTermsStr,
         '--video-language', language === 'ms' ? 'ms' : language === 'id' ? 'id' : 'en',
         '--video-source', 'pixabay',
         '--video-aspect', mptAspect,
@@ -79,7 +116,7 @@ export async function generateAutoVideo({
         '--subtitle-display-mode', 'word_by_word',
         '--subtitle-animation', 'pop_spring',
         '--video-transition-mode', 'shuffle',
-        '--video-clip-duration', '3.5',
+        '--video-clip-duration', '3',
       ],
       { cwd: MPT_DIR, maxBuffer: 20 * 1024 * 1024 }
     );

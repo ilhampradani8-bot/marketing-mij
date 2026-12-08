@@ -42,7 +42,12 @@ function recoverInterruptedJobs() {
 function countTodayJobsMYT() {
   const { dateStr } = getMYTParts();
   const row = videoDb
-    .prepare(`SELECT COUNT(*) AS cnt FROM video_jobs WHERE status IN ('READY','PUBLISHED','PUBLISH_FAILED') AND substr(datetime(created_at, '+8 hours'), 1, 10) = ?`)
+    .prepare(`
+      SELECT COUNT(*) AS cnt FROM video_jobs
+      WHERE status IN ('PUBLISHED','PUBLISH_FAILED')
+        AND substr(datetime(created_at, '+8 hours'), 1, 10) = ?
+        AND substr(datetime(created_at, '+8 hours'), 12, 8) >= '09:00:00'
+    `)
     .get(dateStr);
   return Number(row?.cnt || 0);
 }
@@ -215,11 +220,13 @@ if (args.includes('--once')) {
   console.log(JSON.stringify(out, null, 2));
 } else {
   console.log('[marketing-mij-video] Worker 3 video/hari (10:00, 15:00, 20:00 MYT) + checkpoint resume aktif...');
-  setInterval(() => {
+  const tick = () =>
     runOneVideoCycle({ autoPublishYouTube: true, force: false })
       .then((r) => {
         if (r?.ok) console.log('[marketing-mij-video] Done:', r.video?.key || r.resumedPublish?.jobId, r.youtube?.id || '');
+        else if (r?.skipped) console.log('[marketing-mij-video] Tick:', r.skipped);
       })
       .catch((e) => console.error('[marketing-mij-video] Error (will resume from checkpoint):', e.message));
-  }, 5 * 60 * 1000);
+  tick();
+  setInterval(tick, 5 * 60 * 1000);
 }

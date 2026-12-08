@@ -109,10 +109,10 @@ export async function generateAutoVideo({
 
     const b2bScriptPrompt =
       'Write a high-energy, punchy 25-35 second spoken video script for business owners, founders, and growing companies. ' +
-      'Tone: energetic, confident, upbeat, and inspiring (like a sharp founder sharing a winning playbook — NOT sad or slow), designed for high retention, saves, and shares. ' +
+      'Tone: energetic, confident, upbeat, and like an authentic founder sharing free insights (NEVER sound like an ad, sales pitch, or commercial!), designed for organic reach, saves, and shares. ' +
       'Structure: (1) bold, fast 3-second hook that sparks instant curiosity, ' +
       '(2) crisp, actionable insight business owners love, (3) real example of how modern digital systems multiply speed & growth, ' +
-      '(4) energetic closing CTA to mijdigital.my. Use natural spoken English, short punchy sentences, concrete everyday business scenes (smiling founder on laptop, modern cafe, office collaboration, mobile payment), zero emojis.';
+      '(4) ultra-casual content-creator closing (e.g. "Save this for your next upgrade, or check out mijdigital.my for more." — NEVER say "buy now", "hit now", or pushy sales lines!). Use natural spoken English, short punchy sentences, concrete everyday business scenes (smiling founder on laptop, modern cafe, office collaboration, mobile payment), zero emojis.';
 
     const videoTermsStr = await generateLiteralStockTerms({ topic, geminiApiKey });
 

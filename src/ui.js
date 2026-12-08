@@ -209,7 +209,10 @@ export function renderAdminHTML() {
           <button id="burger-btn" class="secondary burger-btn hidden" onclick="toggleSidebar()">☰</button>
           <div>
             <h1>MIJ Digital — Social Automation</h1>
-            <div class="subtitle" id="myt-clock">Loading...</div>
+            <div class="subtitle" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span id="myt-clock">Loading...</span>
+              <span id="realtime-badge" class="badge" style="background:#e2e8f0;color:#475569">● Connecting...</span>
+            </div>
           </div>
         </div>
         <div class="actions">
@@ -447,7 +450,91 @@ export function renderAdminHTML() {
       finally { setLoading(false); }
     }
 
+    let realtimeSource = null;
+    let pendingRealtimeTabs = new Set();
+    let realtimeRefreshTimer = null;
+
+    function setRealtimeBadge(state) {
+      const el = document.getElementById('realtime-badge');
+      if (!el) return;
+      if (state === 'live') {
+        el.textContent = '● Live (Realtime)';
+        el.style.background = '#dcfce7';
+        el.style.color = '#166534';
+      } else if (state === 'reconnecting') {
+        el.textContent = '● Reconnecting...';
+        el.style.background = '#fef3c7';
+        el.style.color = '#92400e';
+      } else {
+        el.textContent = '● Connecting...';
+        el.style.background = '#e2e8f0';
+        el.style.color = '#475569';
+      }
+    }
+
+    async function flushRealtimeUpdates() {
+      const tabs = Array.from(pendingRealtimeTabs);
+      pendingRealtimeTabs.clear();
+      if (tabs.length === 0) return;
+      try {
+        const tasks = [];
+        if (tabs.includes('projects')) tasks.push(loadPushedProjects());
+        if (tabs.includes('contents')) tasks.push(loadContents());
+        if (tabs.includes('jadwal')) tasks.push(loadCalendar());
+        if (tabs.includes('analitik')) {
+          tasks.push(api('/api/status').then(s => loadAnalytics(s)));
+        }
+        if (tabs.includes('youtube')) tasks.push(loadYouTube());
+        if (tabs.includes('logs')) tasks.push(loadLogs());
+        await Promise.all(tasks);
+      } catch (e) {
+        console.warn('Realtime refresh error:', e);
+      }
+    }
+
+    function connectRealtime() {
+      if (realtimeSource) {
+        realtimeSource.close();
+        realtimeSource = null;
+      }
+      setRealtimeBadge('connecting');
+      const token = getToken() || '';
+      const url = '/api/events' + (token ? ('?token=' + encodeURIComponent(token)) : '');
+      const es = new EventSource(url);
+      realtimeSource = es;
+
+      es.addEventListener('connected', (ev) => {
+        setRealtimeBadge('live');
+        try {
+          const d = JSON.parse(ev.data || '{}');
+          if (d.mytNow) {
+            document.getElementById('myt-clock').textContent = d.mytNow + ' • UTM 24/7 Engine (8 Active Accounts incl. YT)';
+          }
+        } catch {}
+      });
+
+      es.addEventListener('change', (ev) => {
+        try {
+          const d = JSON.parse(ev.data || '{}');
+          if (d.mytNow) {
+            document.getElementById('myt-clock').textContent = d.mytNow + ' • UTM 24/7 Engine (8 Active Accounts incl. YT)';
+          }
+          (d.changed || []).forEach(t => pendingRealtimeTabs.add(t));
+          if (realtimeRefreshTimer) clearTimeout(realtimeRefreshTimer);
+          realtimeRefreshTimer = setTimeout(flushRealtimeUpdates, 150);
+        } catch {}
+      });
+
+      es.onerror = () => {
+        setRealtimeBadge('reconnecting');
+      };
+    }
+
     function logout() {
+      if (realtimeSource) {
+        realtimeSource.close();
+        realtimeSource = null;
+      }
       localStorage.removeItem(TOKEN_KEY);
       location.reload();
     }
@@ -473,6 +560,7 @@ export function renderAdminHTML() {
         applyNavMode(localStorage.getItem(MODE_KEY) || 'tab');
         document.getElementById('myt-clock').textContent = status.mytNow + ' • UTM 24/7 Engine (8 Active Accounts incl. YT)';
         await Promise.all([loadPushedProjects(), loadContents(), loadCalendar(), loadAnalytics(status), loadYouTube(), loadLogs()]);
+        connectRealtime();
       } catch (e) {
         if (e.message !== 'Unauthorized') toast(e.message);
       } finally {

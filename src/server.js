@@ -57,12 +57,81 @@ function signToken(secret) {
   return crypto.createHmac('sha256', secret).update('mij-admin-session-v1').digest('hex');
 }
 
-function isAuthorized(req) {
+function isAuthorized(req, urlObj = null) {
   if (!ADMIN_PASSWORD) return true;
   const auth = req.headers.authorization || '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  let token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!token && urlObj) {
+    token = urlObj.searchParams.get('token') || '';
+  }
   if (!token) return false;
   return token === signToken(ADMIN_PASSWORD);
+}
+
+const sseClients = new Set();
+let lastFingerprints = null;
+
+function getDbFingerprints() {
+  const proj = db
+    .prepare("SELECT COUNT(*) c, COALESCE(MAX(id),0) m, COALESCE(SUM(is_pushed),0) p, COALESCE(MAX(pushed_at),'') pa FROM projects")
+    .get();
+  const cont = db
+    .prepare("SELECT COUNT(*) c, COALESCE(MAX(id),0) m, COALESCE(MAX(updated_at),'') u FROM media_contents")
+    .get();
+  const que = db
+    .prepare(
+      "SELECT COUNT(*) c, COALESCE(MAX(id),0) m, COALESCE(MAX(updated_at),'') u, COALESCE(SUM(CASE WHEN status='PUBLISHED' THEN 1 ELSE 0 END),0) pub, COALESCE(SUM(CASE WHEN status='FAILED' THEN 1 ELSE 0 END),0) fld FROM queue"
+    )
+    .get();
+  const logs = db.prepare('SELECT COUNT(*) c, COALESCE(MAX(id),0) m FROM audit_logs').get();
+  const vj = videoDb
+    .prepare(
+      "SELECT COUNT(*) c, COALESCE(MAX(id),0) m, COALESCE(MAX(updated_at),'') u, COALESCE(GROUP_CONCAT(status),'') st FROM video_jobs"
+    )
+    .get();
+  const vi = videoDb
+    .prepare("SELECT COUNT(*) c, COALESCE(MAX(id),0) m, COALESCE(GROUP_CONCAT(status),'') st FROM video_ideas")
+    .get();
+
+  return {
+    projects: `${proj.c}:${proj.m}:${proj.p}:${proj.pa}`,
+    contents: `${cont.c}:${cont.m}:${cont.u}`,
+    jadwal: `${que.c}:${que.m}:${que.u}:${que.pub}:${que.fld}`,
+    logs: `${logs.c}:${logs.m}`,
+    youtube: `${vj.c}:${vj.m}:${vj.u}:${vj.st}|${vi.c}:${vi.m}:${vi.st}`,
+  };
+}
+
+function broadcastDataChangesIfAny() {
+  if (sseClients.size === 0) return;
+  try {
+    const next = getDbFingerprints();
+    if (!lastFingerprints) {
+      lastFingerprints = next;
+      return;
+    }
+    const changed = [];
+    if (next.projects !== lastFingerprints.projects) changed.push('projects');
+    if (next.contents !== lastFingerprints.contents) changed.push('contents');
+    if (next.jadwal !== lastFingerprints.jadwal) {
+      changed.push('jadwal');
+      changed.push('analitik');
+    }
+    if (next.logs !== lastFingerprints.logs) changed.push('logs');
+    if (next.youtube !== lastFingerprints.youtube) changed.push('youtube');
+    lastFingerprints = next;
+
+    if (changed.length > 0) {
+      const payload = `event: change\ndata: ${JSON.stringify({ changed, mytNow: getMYTParts().isoMYT })}\n\n`;
+      for (const client of sseClients) {
+        try {
+          client.write(payload);
+        } catch {
+          sseClients.delete(client);
+        }
+      }
+    }
+  } catch {}
 }
 
 function addAuditLog(level, action, accountRole = '', detail = '') {
@@ -839,7 +908,28 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname.startsWith('/api/')) {
-      if (!isAuthorized(req)) return sendJson(res, { error: 'Unauthorized' }, 401);
+      if (!isAuthorized(req, url)) return sendJson(res, { error: 'Unauthorized' }, 401);
+    }
+
+    if (pathname === '/api/events' && req.method === 'GET') {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      });
+      res.write('retry: 3000\n');
+      res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, mytNow: getMYTParts().isoMYT })}\n\n`);
+      if (!lastFingerprints) {
+        try {
+          lastFingerprints = getDbFingerprints();
+        } catch {}
+      }
+      sseClients.add(res);
+      req.on('close', () => {
+        sseClients.delete(res);
+      });
+      return;
     }
 
     if (pathname === '/api/video/styles' && req.method === 'GET') {
@@ -1269,4 +1359,14 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(`MIJ Digital Threads Engine running on http://127.0.0.1:${PORT}`);
   setTimeout(daemonLoop, 4000);
   setInterval(daemonLoop, 60 * 1000);
+  setInterval(broadcastDataChangesIfAny, 2000);
+  setInterval(() => {
+    for (const client of sseClients) {
+      try {
+        client.write(`: ping ${Date.now()}\n\n`);
+      } catch {
+        sseClients.delete(client);
+      }
+    }
+  }, 25000);
 });

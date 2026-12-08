@@ -503,6 +503,10 @@ export function renderAdminHTML() {
       const es = new EventSource(url);
       realtimeSource = es;
 
+      es.onopen = () => {
+        setRealtimeBadge('live');
+      };
+
       es.addEventListener('connected', (ev) => {
         setRealtimeBadge('live');
         try {

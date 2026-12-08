@@ -240,7 +240,7 @@ DATA FILM & TIMELINE AUDIO:
 ${embeddedData}
 
 ATURAN KODE MUTLAK:
-1. \`LIB\` berisi helper Lemo-Opuscar dari \`/core/lib.js\` PLUS helper aman \`LIB.drawWorkTicketSubtitle(ctx, cueText, stationNum, W, H)\`.
+1. ${showSubtitles ? '`LIB` berisi helper Lemo-Opuscar dari `/core/lib.js` PLUS helper aman `LIB.drawWorkTicketSubtitle(ctx, cueText, stationNum, W, H)`.' : '`LIB` berisi helper Lemo-Opuscar dari `/core/lib.js`.'}
 2. DILARANG pakai \`Date.now()\`, \`Math.random()\`, atau state global antar frame. Semua animasi harus murni deterministik dari \`t\`.
 3. Temukan scene aktif dari \`TIMINGS.scenes\` (\`t >= s.startSec && t < s.endSec\`), hitung \`localT = t - s.startSec\` dan \`prog = LIB.clamp(localT / s.durationSec, 0, 1)\`. Setiap item di \`TIMINGS.scenes\` SUDAH berisi \`headline\`, \`subtext\`, \`bullets\`, \`visualDirection\`, \`startSec\`, \`endSec\`, dan \`durationSec\`. Selalu fallback \`String(activeScene.headline || '')\` agar tidak pernah muncul teks \`undefined\`.
 4. WAJIB buat visual yang **langsung dipahami orang awam dalam 1 detik** (hindari diagram rumit atau teks teknis penuh angka):
@@ -373,7 +373,7 @@ function drawWorkTicketSubtitle(ctx, text, stationNum, W, H) {
   ctx.restore();
 }
 
-const LIB = { ...CORE_LIB, drawWorkTicketSubtitle };
+const LIB = { ...CORE_LIB, drawWorkTicketSubtitle: ${showSubtitles ? 'drawWorkTicketSubtitle' : '() => {}'} };
 
 const DATA = ${embeddedData};
 const SCRIPT = DATA.script;

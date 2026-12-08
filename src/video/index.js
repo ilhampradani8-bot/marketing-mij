@@ -84,10 +84,10 @@ export async function generateAutoVideo({
     timings = audioOut.timings;
   }
 
-  // Checkpoint 3: HTML & Lemo Engine files (100% dinamis per ide via generateLemoFilmHtml + still.mjs guard)
+  // Checkpoint 3: HTML & Lemo Engine files (100% otonom dari API + Lemo STYLE.md/DEMO.md + still.mjs guard)
   const indexHtmlPath = path.join(workDir, 'index.html');
-  if (!fs.existsSync(indexHtmlPath)) {
-    for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (!fs.existsSync(indexHtmlPath)) {
       const html = await generateLemoFilmHtml({
         script,
         timings,
@@ -99,13 +99,13 @@ export async function generateAutoVideo({
         showSubtitles: false,
       });
       fs.writeFileSync(indexHtmlPath, html, 'utf8');
-      try {
-        await verifyStillWithLemo({ workDir, width, height });
-        break;
-      } catch (err) {
-        if (attempt === 1) throw err;
-        fs.unlinkSync(indexHtmlPath);
-      }
+    }
+    try {
+      await verifyStillWithLemo({ workDir, timings, width, height });
+      break;
+    } catch (err) {
+      if (attempt === 2) throw err;
+      try { fs.unlinkSync(indexHtmlPath); } catch {}
     }
   }
 

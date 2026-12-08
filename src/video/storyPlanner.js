@@ -231,7 +231,32 @@ export async function generateLemoFilmHtml({
     }
   }
 
-  const prompt = `Kamu adalah Creative Technologist & Canvas 2D Director ahli untuk Lemo-Opuscar.
+  const is3D = ['lowpoly-island', 'isometric-picture-book', 'crayon-world', 'glass-product'].includes(style.id);
+
+  const prompt = is3D
+    ? `You are a Creative Technologist & Three.js 3D Isometric Director for Lemo-Opuscar.
+Listen to the attached AUDIO and follow SCRIPT + TIMINGS below, then write ONE JavaScript factory function named \`build3DFilm(THREE, glCanvas, octx, W, H, SCRIPT, TIMINGS, LIB)\` that returns a deterministic \`render(t)\` function for a ${width}x${height} portrait 3D film (0 .. ${timings.totalDurationSec} s).
+
+STYLE.MD (${style.name}):
+${stylePrompt}
+
+DEMO.MD REFERENCE:
+${demoPrompt || '(Flat-shaded isometric 3D diorama with orthographic camera, spring arrival animations, soft shadows, time-of-day sky transitions, and clean geometric titles.)'}
+
+DATA (SCRIPT & TIMINGS):
+${embeddedData}
+
+MANDATORY 3D CODE RULES:
+1. Inside \`build3DFilm(THREE, glCanvas, octx, W, H, SCRIPT, TIMINGS, LIB)\`:
+   - Create \`const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, alpha: false, preserveDrawingBuffer: true }); renderer.setSize(W, H, false); renderer.shadowMap.enabled = true; renderer.toneMapping = THREE.ACESFilmicToneMapping;\`
+   - Create an \`OrthographicCamera\` framed nicely for 9:16 portrait (\`frustum = 9.2; aspect = W / H\`), plus \`HemisphereLight\` and shadow-casting \`DirectionalLight\`.
+   - Build a rich 3D world matching the topic and each scene's \`visualDirection\`: e.g. hexagonal/grid terrain tiles (\`CylinderGeometry(r, r, h, 6)\` with separate top cap to prevent z-fighting), faceted animated water/ground, 3D buildings/servers/kiosks/shields/trees with \`flatShading: true\`, and warm emissive windows/beacons.
+   - Animate each 3D element's arrival deterministically using \`LIB.spring(t - arriveT, 7.5, 0.38)\` matched to \`TIMINGS.scenes[i].startSec\`, plus smooth sky/lighting mood transitions (morning -> problem dusk/dark -> solution sunlit -> glowing night) and gentle isometric camera orbit.
+   - Draw clean floating 2D typography on \`octx\` directly over the sky gradient (top zone \`y=120..280\`: tracked kicker tag, bold \`70px\` title with soft drop shadow, \`30px\` subtext, plus a clean pill CTA \`mijdigital.my\` on the final scene). **NEVER draw a dark rectangular box/card behind the top title** (avoid PowerPoint/presentation header boxes!).
+2. NEVER use \`Date.now()\`, \`Math.random()\`, or Unicode emojis in \`fillText\`.
+3. DO NOT draw any bottom narration subtitles. All on-screen text MUST be **${script.language === 'en' ? '100% ENGLISH ONLY' : script.language}** and never print \`undefined\`.
+4. Return ONLY the JavaScript function \`function build3DFilm(THREE, glCanvas, octx, W, H, SCRIPT, TIMINGS, LIB) { ... return (t) => { ... }; }\` (with any helper functions inside). NO markdown fences, NO HTML tags.`
+    : `Kamu adalah Creative Technologist & Canvas 2D Director ahli untuk Lemo-Opuscar.
 Dengarkan FILE AUDIO terlampir bersama naskah & TIMINGS di bawah ini, lalu tulis SATU fungsi JavaScript bernama \`renderFilm(ctx, t, W, H, SCRIPT, TIMINGS, LIB)\` untuk menggambar film ukuran ${width}x${height} px pada waktu \`t\` (detik, 0 s/d ${timings.totalDurationSec}) yang 100% mengikuti standar visual Lemo-Opuscar asli!
 
 ATURAN VISUAL STYLE.MD (${style.name}):
@@ -247,10 +272,13 @@ ATURAN KODE MUTLAK:
 1. ${showSubtitles ? '`LIB` berisi helper Lemo-Opuscar dari `/core/lib.js` (`clamp`, `lerp`, `seg`, `ss`, `eio`, `eo`, `spring`, `env`, `mulberry`, `hash`, `vnoise`) PLUS helper `LIB.drawWorkTicketSubtitle(ctx, cueText, stationNum, W, H)`.' : '`LIB` berisi helper Lemo-Opuscar dari `/core/lib.js` (`clamp`, `lerp`, `seg`, `ss`, `eio`, `eo`, `spring`, `env`, `mulberry`, `hash`, `vnoise`).'}
 2. DILARANG pakai \`Date.now()\`, \`Math.random()\`, atau state global antar frame. Semua animasi harus murni deterministik dari \`t\` dan helper \`LIB\`.
 3. Temukan scene aktif dari \`TIMINGS.scenes\` (\`t >= s.startSec && t < s.endSec\`), hitung \`localT = t - s.startSec\` dan \`prog = LIB.clamp(localT / s.durationSec, 0, 1)\`.
-4. **KUALITAS VISUAL WAJIB SETARA DEMO LEMO-OPUSCAR**:
-   - DILARANG menggambar 1 kotak/lingkaran polos per scene! Setiap scene WAJIB memiliki **fungsi gambar adegan kustom** sesuai \`activeScene.visualDirection\` dengan latar bertekstur, multi-layer objek/karakter/ikon detail, bayangan keras/offset atau glow sesuai \`STYLE.md\`, animasi masuk-keluar (\`LIB.spring\`, \`LIB.eo\`, \`LIB.seg\`), serta transisi halus antar scene.
-   - **WAJIB FULL-WIDTH / FULL-BLEED:** Visual memenuhi \`0 .. ${width}\` x \`0 .. ${height}\` untuk format vertikal Shorts (9:16).
-   - Semua teks di layar (badge, headline, label objek) WAJIB dalam **${script.language === 'en' ? '100% ENGLISH ONLY' : script.language}** menggunakan \`String(val || '')\`, di-clamp di dalam margin aman \`[48 .. W-48]\`, dan tidak pernah mencetak \`undefined\`.
+4. **KUALITAS VISUAL WAJIB SETARA DEMO LEMO-OPUSCAR & FULL-SCALE VERTIKAL (${width}x${height})**:
+   - DILARANG menggambar objek kecil (< 200px) di tengah ruang kosong! Di layar vertikal \`1080x1920\`:
+     * **Zona Header (\`y = 70..320\`)**: Pill tag + Headline BESAR (\`68-84px\`) + subtext jelas (\`30-34px\`).
+     * **Zona Ilustrasi Utama (\`y = 360..1540\`)**: Gambar utama, karakter, mesin, atau diagram WAJIB berukuran BESAR memenuhi layar (**lebar minimal \`720-920 px\`, tinggi minimal \`850-1100 px\`**). Jika mengadaptasi ukuran dari \`DEMO.md\` (yang 1920x1080), **skalakan/perbesar (\`ctx.scale(2.2, 2.2)\` atau pakai proporsi \`W * 0.75\`)** agar memenuhi panggung!
+     * **Zona Footer Visual (\`y = 1560..1780\`)**: Kartu callout / indikator progres / metrik 2-4 kata yang tebal agar bagian bawah tetap seimbang (bukan ruang kosong).
+   - Setiap scene WAJIB memiliki **fungsi gambar adegan kustom** sesuai \`activeScene.visualDirection\` dengan latar bertekstur, multi-layer objek/karakter/ikon detail, bayangan keras/offset atau glow sesuai \`STYLE.md\`, animasi masuk-keluar (\`LIB.spring\`, \`LIB.eo\`, \`LIB.seg\`), serta transisi halus antar scene.
+   - Semua teks di layar (badge, headline, label objek) WAJIB dalam **${script.language === 'en' ? '100% ENGLISH ONLY' : script.language}** menggunakan \`String(val || '')\`, di-clamp di dalam margin aman \`[48 .. W-48]\`, dan tidak pernah mencetak \`undefined\`. DILARANG keras memakai emoji Unicode (seperti 🔍, 🚀, ✅) di dalam \`fillText\` karena akan menjadi kotak \`▯\` di Linux — gambar ikon vektor atau teks biasa saja.
 5. ${showSubtitles ? `WAJIB gunakan \`LIB.drawWorkTicketSubtitle(ctx, activeCueText, activeScene.id, W, H)\` di akhir \`renderFilm\` untuk menggambar subtitle.` : `DILARANG keras menggambar subtitle, caption narasi, atau kotak teks percakapan di bagian bawah layar (fokus 100% pada visual & tipografi headline/label adegan).`}
 6. Tulis kode lengkap & kaya detail visual (300-600 baris jika perlu) agar tiap adegan benar-benar hidup dan bervariasi.
 7. Kembalikan HANYA kode JavaScript fungsi \`function renderFilm(ctx, t, W, H, SCRIPT, TIMINGS, LIB) { ... }\` (boleh disertai helper function di dalamnya atau di atasnya). TANPA markdown \`\`\`js, TANPA tag HTML.`;
@@ -272,8 +300,8 @@ ATURAN KODE MUTLAK:
       .replace(/\r?\n```$/, '')
       .trim();
 
-    if (!jsCode.includes('renderFilm')) {
-      if (attempt === 1) throw new Error('Kode JS dari AI tidak berisi fungsi renderFilm.');
+    if (!jsCode.includes(is3D ? 'build3DFilm' : 'renderFilm')) {
+      if (attempt === 1) throw new Error(`Kode JS dari AI tidak berisi fungsi ${is3D ? 'build3DFilm' : 'renderFilm'}.`);
       continue;
     }
     try {
@@ -284,6 +312,47 @@ ATURAN KODE MUTLAK:
         throw new Error(`Syntax error pada kode renderFilm dari AI: ${syntaxErr.message}`);
       }
     }
+  }
+
+  if (is3D) {
+    return `<!DOCTYPE html>
+<html lang="${script.language || 'en'}">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: ${width}px; height: ${height}px; overflow: hidden; background: #121629; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #overlay { pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="${width}" height="${height}"></canvas>
+<canvas id="overlay" width="${width}" height="${height}"></canvas>
+<script type="module">
+import * as THREE from '/node_modules/three/build/three.module.js';
+import * as LIB from '/core/lib.js';
+
+const DATA = ${embeddedData};
+const SCRIPT = DATA.script;
+const TIMINGS = DATA.timings;
+const glCanvas = document.getElementById('gl');
+const octx = document.getElementById('overlay').getContext('2d');
+const W = ${width};
+const H = ${height};
+
+${jsCode}
+
+const _render3D = build3DFilm(THREE, glCanvas, octx, W, H, SCRIPT, TIMINGS, LIB);
+window.DUR = ${timings.totalDurationSec};
+window.render = (t) => {
+  _render3D(t);
+};
+window.render(0);
+window.READY = true;
+</script>
+</body>
+</html>`;
   }
 
   return `<!DOCTYPE html>

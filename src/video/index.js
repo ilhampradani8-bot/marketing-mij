@@ -44,6 +44,30 @@ Return exact JSON: {"terms": ["term 1", "term 2", ...]}`,
   return DEFAULT_B2B_TERMS.join(', ');
 }
 
+function pickDynamicPacing(topic = '', language = 'en', voiceGender = 'female') {
+  if (language === 'id') return { voiceName: 'id-ID-GadisNeural-Female', voiceRate: '1.08', clipDur: '3' };
+  if (language === 'ms') return { voiceName: 'ms-MY-YasminNeural-Female', voiceRate: '1.08', clipDur: '3' };
+
+  const low = String(topic || '').toLowerCase();
+  const isCalm = /\b(security|backup|protect|freedom|sleep|peace|calm|trust|subtle)\b/.test(low);
+  const energeticVoices = ['en-US-AriaNeural-Female', 'en-US-AndrewMultilingualNeural-Male'];
+  const calmVoices = ['en-US-EmmaMultilingualNeural-Female', 'en-US-BrianMultilingualNeural-Male'];
+  const hash = [...low].reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+
+  if (isCalm) {
+    return {
+      voiceName: calmVoices[hash % calmVoices.length],
+      voiceRate: '1.06',
+      clipDur: '3',
+    };
+  }
+  return {
+    voiceName: energeticVoices[hash % energeticVoices.length],
+    voiceRate: '1.15',
+    clipDur: '2',
+  };
+}
+
 /**
  * Mesin Utama Video: MoneyPrinterTurbo (Groq + Pixabay HD + Edge-TTS + word_by_word pop_spring)
  * + Optimasi web streaming (+faststart) ke /root/marketing-mij/data/media/<jobId>.mp4.
@@ -81,14 +105,7 @@ export async function generateAutoVideo({
   // Checkpoint 1: Render via MoneyPrinterTurbo CLI jika .mp4 belum ada
   if (!fs.existsSync(outputMp4Path) || fs.statSync(outputMp4Path).size < 100000) {
     const mptAspect = aspect === 'horizontal' ? '16:9' : '9:16';
-    const voiceName =
-      language === 'id'
-        ? 'id-ID-GadisNeural-Female'
-        : language === 'ms'
-          ? 'ms-MY-YasminNeural-Female'
-          : voiceGender === 'male'
-            ? 'en-US-AndrewMultilingualNeural-Male'
-            : 'en-US-AriaNeural-Female';
+    const { voiceName, voiceRate, clipDur } = pickDynamicPacing(topic, language, voiceGender);
 
     const b2bScriptPrompt =
       'Write a high-energy, punchy 25-35 second spoken video script for business owners, founders, and growing companies. ' +
@@ -111,13 +128,13 @@ export async function generateAutoVideo({
         '--match-materials-to-script',
         '--video-script-prompt', b2bScriptPrompt,
         '--voice-name', voiceName,
-        '--voice-rate', '1.15',
+        '--voice-rate', voiceRate,
         '--bgm-type', 'random',
         '--subtitle-enabled',
         '--subtitle-display-mode', 'word_by_word',
         '--subtitle-animation', 'pop_spring',
         '--video-transition-mode', 'fade-in',
-        '--video-clip-duration', '2',
+        '--video-clip-duration', clipDur,
       ],
       { cwd: MPT_DIR, maxBuffer: 20 * 1024 * 1024 }
     );

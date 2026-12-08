@@ -56,7 +56,7 @@ Style Video Lemo-Opuscar yang tersedia: ${styleChoices}
 Aturan Wajib:
 1. Bahasa: ${langText}.
 2. Setiap ide harus berupa **cerita pendek / analogi dunia nyata** yang langsung nyambung dengan masalah pemilik usaha (mis. toko sepi, pembeli kabur, booking berantakan, website lemot, keamanan toko online).
-3. Gunakan \`styleId\`: \`"${chosenPillar.style}"\` (rotasi otomatis antara \`midcentury-toon\` dan \`assembly-line-diagram\`).
+3. Pilih \`styleId\` yang paling cocok & bervariasi dari daftar "Style Video Lemo-Opuscar yang tersedia" di atas (DILARANG pakai style yang sama terus-menerus; variasikan seperti \`swiss-motion\`, \`chalkboard\`, \`isometric-card\`, \`cyber-hud\`, \`blueprint\`, \`paper-cut\`, \`retro-terminal\`, \`editorial-card\`, \`stick-explainer\`, \`data-physical\`, dll.).
 4. Kembalikan JSON persis:
 {
   "ideas": [
@@ -65,7 +65,7 @@ Aturan Wajib:
       "hookAngle": "Hook 3 detik pertama yang bikin penasaran",
       "laymanAnalogy": "Analogi benda/situasi sehari-hari yang dipakai",
       "seoKeyword": "1 kata kunci SEO utama dari daftar di atas",
-      "styleId": "midcentury-toon"
+      "styleId": "swiss-motion"
     }
   ]
 }`;
@@ -92,7 +92,7 @@ Aturan Wajib:
       String(item.hookAngle || '').trim(),
       String(item.laymanAnalogy || '').trim(),
       String(item.seoKeyword || seo.suggestions?.[0] || '').trim(),
-      String(item.styleId || 'midcentury-toon').trim(),
+      String(item.styleId || 'swiss-motion').trim(),
       language
     );
     saved.push({
@@ -101,7 +101,7 @@ Aturan Wajib:
       hook_angle: String(item.hookAngle || '').trim(),
       layman_analogy: String(item.laymanAnalogy || '').trim(),
       seo_keyword: String(item.seoKeyword || '').trim(),
-      style_id: String(item.styleId || 'midcentury-toon').trim(),
+      style_id: String(item.styleId || 'swiss-motion').trim(),
       status: 'NEW',
     });
   }

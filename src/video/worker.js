@@ -181,7 +181,7 @@ export async function runOneVideoCycle({ autoPublishYouTube = true, force = fals
       // 2. Render dengan 5-stage checkpoint resume (skip tahap yang sudah aman!)
       const res = await generateAutoVideo({
         topic: topicWithContext,
-        styleId: idea.style_id === 'assembly-line-diagram' ? 'assembly-line-diagram' : 'midcentury-toon',
+        styleId: idea.style_id || 'auto',
         language: 'en',
         voiceGender: 'female',
         aspect: 'vertical',

@@ -1,8 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildAudioTrack } from './audioEngine.js';
-import { writeLemoAssemblyLineProject } from './assemblyLineTemplate.js';
-import { writeLemoMidcenturyProject } from './midcenturyTemplate.js';
 import { renderWithLemo } from './renderer.js';
 import { generateLemoFilmHtml, generateVideoCaption, generateVideoScript } from './storyPlanner.js';
 import { getStyle, listStyles, pickBestStyleForTopic } from './styles.js';
@@ -33,7 +31,7 @@ export async function generateAutoVideo({
   onJobInit = null,
 }) {
   const resolvedStyleId = !styleId || styleId === 'auto'
-    ? 'midcentury-toon'
+    ? await pickBestStyleForTopic({ topic, geminiApiKey })
     : styleId;
   const style = getStyle(resolvedStyleId);
   const jobId = resumeJobId || `vid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -86,14 +84,20 @@ export async function generateAutoVideo({
     timings = audioOut.timings;
   }
 
-  // Checkpoint 3: HTML & Lemo Engine files
+  // Checkpoint 3: HTML & Lemo Engine files (100% dinamis per ide via generateLemoFilmHtml)
   const indexHtmlPath = path.join(workDir, 'index.html');
   if (!fs.existsSync(indexHtmlPath)) {
-    if (style.id === 'assembly-line-diagram') {
-      writeLemoAssemblyLineProject({ workDir, script, timings, width, height });
-    } else {
-      writeLemoMidcenturyProject({ workDir, script, timings, width, height });
-    }
+    const html = await generateLemoFilmHtml({
+      script,
+      timings,
+      style,
+      width,
+      height,
+      geminiApiKey,
+      audioPath: mixWavPath,
+      showSubtitles: false,
+    });
+    fs.writeFileSync(indexHtmlPath, html, 'utf8');
   }
 
   // Checkpoint 4: Render MP4 (skip jika file final .mp4 sudah ada & valid)

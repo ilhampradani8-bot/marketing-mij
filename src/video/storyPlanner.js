@@ -28,7 +28,50 @@ export async function generateVideoScript({
 
   const styleExcerpt = (style.stylePrompt || '').slice(0, 3500);
 
-  const prompt = `Kamu adalah Video Director & Scriptwriter ahli mengikuti arsitektur Lemo-Opuscar.
+  const isEn = language === 'en';
+  const prompt = isEn
+    ? `You are an expert Video Director & Scriptwriter following the Lemo-Opuscar architecture.
+Create an engaging educational short video script (around 45-55 seconds) for this topic:
+- Topic: "${topic}"
+- Language for Narration AND ALL On-Screen Visual Labels: 100% ENGLISH ONLY (zero Indonesian or Malay words anywhere!)
+- Lemo-Opuscar Style: ${style.name} (${style.id})
+- Closing Brand: ${brand}
+
+Original Style Guide (STYLE.md):
+${styleExcerpt}
+
+Mandatory Rules (For Everyday Business Owners & Non-Technical Viewers):
+1. Create exactly ${sceneCount} sequential scenes forming a clear story arc (Everyday pain hook -> Simple real-world analogy -> Step-by-step fix -> Real business result -> CTA to ${brand}).
+2. ALWAYS use a **Real-World Analogy** for every technical concept (e.g., DNS = Address Book; Firewall = Security Guard; Cache = Express Counter; Database = Digital Vault; Bloated Theme = Mansion with Jammed Doors).
+3. Every "narration" MUST sound like natural spoken English with contractions (*you're, don't, it's, here's*), NO stiff list formatting (*"First..., Second..., Third..."*), 16-24 words per scene, no emojis, no markdown.
+4. ALL on-screen text fields — "hookTag", "tag" (2-3 uppercase English words, e.g. "ONLINE STORE", "KEY PROBLEM", "STEP ONE", "REAL RESULT"), "propLabel" (1-2 short uppercase English words max 12 chars, e.g. "0 SALES", "BLOATED", "SLOW", "CLEAN", "FAST", "SAFE", "BOOKED"), "headline" (2-3 uppercase English words, e.g. "JAMMED DOOR", "HEAVY THEME", "FAST STORE"), and "subtext" (max 8 English words) — MUST BE 100% IN ENGLISH.
+5. "visualDirection" must describe 1 clear physical action with everyday objects.
+
+Return exact JSON matching this schema:
+{
+  "title": "English Video Title",
+  "hookTag": "BUSINESS TECH",
+  "scenes": [
+    {
+      "id": 1,
+      "type": "hook",
+      "tag": "ONLINE STORE",
+      "action": "customer_leave",
+      "face": "uhoh",
+      "propLabel": "0 SALES",
+      "bgPalette": "paper",
+      "narration": "Natural spoken English narration...",
+      "headline": "JAMMED DOOR",
+      "subtext": "Slow site turns buyers away",
+      "bullets": [],
+      "visualDirection": "Cartoon shopper struggling to push a jammed boutique door."
+    }
+  ]
+}
+Valid "action" values: "chat_chaos", "calendar_book", "cloud_vault", "customer_leave", "push_door", "sweep_clutter", "speed_burst", "mobile_tap", "shield_block", "flow_order", "split_compare", "four_medals", "cta_wave".
+Valid "bgPalette" values: "paper", "mustard", "blue", "teal", "avocado".
+Valid "face" values: "uhoh", "neutral", "smile", "happy", "proud".`
+    : `Kamu adalah Video Director & Scriptwriter ahli mengikuti arsitektur Lemo-Opuscar.
 Buat naskah video edukasi mendalam (durasi sekitar 45-55 detik) untuk topik berikut:
 - Topik: "${topic}"
 - Bahasa Narasi & Teks Layar: ${langLabel}

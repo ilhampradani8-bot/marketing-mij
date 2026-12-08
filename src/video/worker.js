@@ -52,17 +52,17 @@ function countTodayJobsMYT() {
   return Number(row?.cnt || 0);
 }
 
-async function publishYouTubeWithNextDayFallback({ posts, mediaUrl, videoTitle }) {
+async function publishChannelWithNextDayFallback({ channelCfg, posts, mediaUrl, videoTitle }) {
   try {
-    const ytResult = await publishToBuffer({
+    const postRes = await publishToBuffer({
       token: BUFFER_GBP_TOKEN,
-      channelId: CHANNELS.yt_main.channelId,
-      service: 'youtube',
+      channelId: channelCfg.channelId,
+      service: channelCfg.service,
       posts,
       mediaUrl,
       videoTitle,
     });
-    return { status: 'PUBLISHED', ytResult };
+    return { status: 'PUBLISHED', postRes };
   } catch (err) {
     const msg = String(err.message || err).toLowerCase();
     if (!msg.includes('maximum number of posts')) throw err;
@@ -71,16 +71,16 @@ async function publishYouTubeWithNextDayFallback({ posts, mediaUrl, videoTitle }
       const due = new Date(Date.now() + dayOffset * 24 * 3600 * 1000);
       due.setUTCHours(2, 0, 0, 0); // 10:00 MYT
       try {
-        const ytResult = await publishToBuffer({
+        const postRes = await publishToBuffer({
           token: BUFFER_GBP_TOKEN,
-          channelId: CHANNELS.yt_main.channelId,
-          service: 'youtube',
+          channelId: channelCfg.channelId,
+          service: channelCfg.service,
           posts,
           mediaUrl,
           videoTitle,
           dueAt: due.toISOString(),
         });
-        return { status: 'SCHEDULED', ytResult };
+        return { status: 'SCHEDULED', postRes };
       } catch (nextErr) {
         if (!String(nextErr.message || nextErr).toLowerCase().includes('maximum number of posts')) {
           throw nextErr;
@@ -89,6 +89,30 @@ async function publishYouTubeWithNextDayFallback({ posts, mediaUrl, videoTitle }
     }
     throw err;
   }
+}
+
+async function publishYouTubeWithNextDayFallback({ posts, mediaUrl, videoTitle }) {
+  const yt = await publishChannelWithNextDayFallback({
+    channelCfg: CHANNELS.yt_main,
+    posts,
+    mediaUrl,
+    videoTitle,
+  });
+  let ttId = '';
+  if (CHANNELS.tt_main?.enabled) {
+    try {
+      const tt = await publishChannelWithNextDayFallback({
+        channelCfg: CHANNELS.tt_main,
+        posts,
+        mediaUrl,
+        videoTitle,
+      });
+      ttId = tt.postRes?.id || '';
+    } catch (ttErr) {
+      console.warn('[marketing-mij-video] TikTok push warning:', ttErr.message || ttErr);
+    }
+  }
+  return { status: yt.status, ytResult: yt.postRes, ttId };
 }
 
 function minutesSinceLastJob() {

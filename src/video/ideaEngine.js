@@ -8,11 +8,11 @@ import { videoDb } from './videoDb.js';
  * Sepenuhnya terpisah dari daily_plans Threads/FB/X agar tidak saling mengganggu.
  */
 const VIDEO_PILLAR_TOPICS = [
-  { pillar: 'booking', style: 'lowpoly-island', focus: 'Online Booking & Automated Appointment Scheduling vs Manual WhatsApp Chaos', seeds: ['online booking system small business', 'appointment scheduling software', 'automated booking website'] },
-  { pillar: 'security', style: 'isometric-picture-book', focus: 'How Website Security, SSL, & Automated Backups Protect Business Data Step-by-Step', seeds: ['small business website security', 'protect customer data online', 'website hacked prevention'] },
-  { pillar: 'crm', style: 'lowpoly-island', focus: 'Replacing Messy Paper Notes & Spreadsheets with a Simple Custom Dashboard', seeds: ['custom business dashboard', 'replace spreadsheets business app', 'small business crm system'] },
-  { pillar: 'mobile', style: 'crayon-world', focus: 'How a Mobile-First Storefront Turns Visitors Into Instant WhatsApp Orders', seeds: ['mobile friendly business website', 'whatsapp order website', 'ecommerce mobile conversion'] },
-  { pillar: 'speed', style: 'swiss-motion', focus: 'Fast Custom Code vs Bloated Slow Website Templates', seeds: ['website speed optimization', 'custom website vs template', 'fast loading business site'] },
+  { pillar: 'booking', style: 'moneyprinter-pixabay', focus: 'Online Booking & Automated Appointment Scheduling vs Manual WhatsApp Chaos', seeds: ['online booking system small business', 'appointment scheduling software', 'automated booking website'] },
+  { pillar: 'security', style: 'moneyprinter-pixabay', focus: 'How Website Security, SSL, & Automated Backups Protect Business Data Step-by-Step', seeds: ['small business website security', 'protect customer data online', 'website hacked prevention'] },
+  { pillar: 'crm', style: 'moneyprinter-pixabay', focus: 'Replacing Messy Paper Notes & Spreadsheets with a Simple Custom Dashboard', seeds: ['custom business dashboard', 'replace spreadsheets business app', 'small business crm system'] },
+  { pillar: 'mobile', style: 'moneyprinter-pixabay', focus: 'How a Mobile-First Storefront Turns Visitors Into Instant WhatsApp Orders', seeds: ['mobile friendly business website', 'whatsapp order website', 'ecommerce mobile conversion'] },
+  { pillar: 'speed', style: 'moneyprinter-pixabay', focus: 'Fast Custom Code vs Bloated Slow Website Templates', seeds: ['website speed optimization', 'custom website vs template', 'fast loading business site'] },
 ];
 
 export async function generateOrganicVideoIdeas({
@@ -56,7 +56,7 @@ Style Video Lemo-Opuscar yang tersedia: ${styleChoices}
 Aturan Wajib:
 1. Bahasa: ${langText}.
 2. Setiap ide harus berupa **cerita pendek / analogi dunia nyata** yang langsung nyambung dengan masalah pemilik usaha (mis. toko sepi, pembeli kabur, booking berantakan, website lemot, keamanan toko online).
-3. UTAMAKAN style **3D Lemo-Opuscar** (\`lowpoly-island\`, \`isometric-picture-book\`, \`crayon-world\`) — gunakan \`"${chosenPillar.style}"\` atau variasikan di antara style 3D tersebut (sesekali \`swiss-motion\` / \`iso-infographic\`). DILARANG memakai style lama yang membosankan.
+3. Gunakan \`styleId\`: \`"moneyprinter-pixabay"\` (mesin utama MoneyPrinterTurbo + Pixabay HD).
 4. Kembalikan JSON persis:
 {
   "ideas": [
@@ -65,7 +65,7 @@ Aturan Wajib:
       "hookAngle": "Hook 3 detik pertama yang bikin penasaran",
       "laymanAnalogy": "Analogi benda/situasi sehari-hari yang dipakai",
       "seoKeyword": "1 kata kunci SEO utama dari daftar di atas",
-      "styleId": "lowpoly-island"
+      "styleId": "moneyprinter-pixabay"
     }
   ]
 }`;
@@ -92,7 +92,7 @@ Aturan Wajib:
       String(item.hookAngle || '').trim(),
       String(item.laymanAnalogy || '').trim(),
       String(item.seoKeyword || seo.suggestions?.[0] || '').trim(),
-      String(item.styleId || chosenPillar.style || 'lowpoly-island').trim(),
+      String(item.styleId || 'moneyprinter-pixabay').trim(),
       language
     );
     saved.push({
@@ -101,7 +101,7 @@ Aturan Wajib:
       hook_angle: String(item.hookAngle || '').trim(),
       layman_analogy: String(item.laymanAnalogy || '').trim(),
       seo_keyword: String(item.seoKeyword || '').trim(),
-      style_id: String(item.styleId || chosenPillar.style || 'lowpoly-island').trim(),
+      style_id: String(item.styleId || 'moneyprinter-pixabay').trim(),
       status: 'NEW',
     });
   }

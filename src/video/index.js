@@ -1,130 +1,123 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildAudioTrack } from './audioEngine.js';
-import { renderWithLemo, verifyStillWithLemo } from './renderer.js';
-import { generateLemoFilmHtml, generateVideoCaption, generateVideoScript } from './storyPlanner.js';
+import { promisify } from 'node:util';
+import { generateVideoCaption } from './storyPlanner.js';
 import { getStyle, listStyles, pickBestStyleForTopic } from './styles.js';
+
+const execFileAsync = promisify(execFile);
+const MPT_DIR = '/root/MoneyPrinterTurbo';
+const MPT_PYTHON = path.join(MPT_DIR, '.venv', 'bin', 'python');
 
 export { listStyles, getStyle, pickBestStyleForTopic };
 
 /**
- * Pipeline terpadu Lemo-Opuscar di UTM:
- * 1. Auto-pick style terbaik (jika styleId === 'auto') -> Gemini membaca STYLE.md -> script.json
- * 2. edge-tts + ffmpeg -> membuat out/mix.wav + timings.json + subtitles.srt
- * 3. Gemini membaca STYLE.md + script.json + audio (multimodal) -> menulis index.html
- * 4. Lemo-Opuscar core/render/video.mjs + core/render/mux.sh -> final .mp4 (-14 LUFS)
+ * Mesin Utama Video: MoneyPrinterTurbo (Groq + Pixabay HD + Edge-TTS + word_by_word pop_spring)
+ * + Optimasi web streaming (+faststart) ke /root/marketing-mij/data/media/<jobId>.mp4.
  */
 export async function generateAutoVideo({
   topic,
-  styleId = 'auto',
+  styleId = 'moneyprinter-pixabay',
   language = 'en',
   voiceGender = 'female',
   aspect = 'vertical',
   fps = 24,
-  grain = 0,
-  sceneCount = 7,
   brand = 'MIJ Digital',
-  geminiApiKey,
+  geminiApiKey = '',
   mediaDir,
   publicBaseUrl = '',
   resumeJobId = '',
   onJobInit = null,
 }) {
-  const resolvedStyleId = !styleId || styleId === 'auto'
-    ? await pickBestStyleForTopic({ topic, geminiApiKey })
-    : styleId;
-  const style = getStyle(resolvedStyleId);
   const jobId = resumeJobId || `vid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const workDir = path.join(mediaDir, '_jobs', jobId);
   fs.mkdirSync(workDir, { recursive: true });
   if (typeof onJobInit === 'function') onJobInit(jobId);
 
-  const width = aspect === 'horizontal' ? 1920 : 1080;
-  const height = aspect === 'horizontal' ? 1080 : 1920;
-
-  // Checkpoint 1: Script (skip jika script.json sudah ada & valid)
-  const scriptPath = path.join(workDir, 'script.json');
-  let script = null;
-  if (fs.existsSync(scriptPath)) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(scriptPath, 'utf8'));
-      if (parsed?.scenes?.length) script = parsed;
-    } catch {}
-  }
-  if (!script) {
-    script = await generateVideoScript({
-      topic,
-      styleId: style.id,
-      language,
-      brand,
-      sceneCount,
-      geminiApiKey,
-    });
-    fs.writeFileSync(scriptPath, JSON.stringify(script, null, 2), 'utf8');
-  }
-
-  // Checkpoint 2: Audio & Timings (skip jika out/mix.wav & timings.json sudah ada)
-  const mixWavPath = path.join(workDir, 'out', 'mix.wav');
-  const timingsPath = path.join(workDir, 'timings.json');
-  const srtPath = path.join(workDir, 'subtitles.srt');
-  let timings = null;
-  if (fs.existsSync(mixWavPath) && fs.statSync(mixWavPath).size > 10000 && fs.existsSync(timingsPath)) {
-    try {
-      const parsedT = JSON.parse(fs.readFileSync(timingsPath, 'utf8'));
-      if (parsedT?.totalDurationSec > 0 && parsedT?.scenes?.length) timings = parsedT;
-    } catch {}
-  }
-  if (!timings) {
-    const audioOut = await buildAudioTrack({
-      script,
-      workDir,
-      voiceGender,
-      geminiApiKey,
-    });
-    timings = audioOut.timings;
-  }
-
-  // Checkpoint 3: HTML & Lemo Engine files (100% otonom dari API + Lemo STYLE.md/DEMO.md + still.mjs guard)
-  const indexHtmlPath = path.join(workDir, 'index.html');
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (!fs.existsSync(indexHtmlPath)) {
-      const html = await generateLemoFilmHtml({
-        script,
-        timings,
-        style,
-        width,
-        height,
-        geminiApiKey,
-        audioPath: mixWavPath,
-        showSubtitles: false,
-      });
-      fs.writeFileSync(indexHtmlPath, html, 'utf8');
-    }
-    try {
-      await verifyStillWithLemo({ workDir, timings, width, height });
-      break;
-    } catch (err) {
-      if (attempt === 2) throw err;
-      try { fs.unlinkSync(indexHtmlPath); } catch {}
-    }
-  }
-
-  // Checkpoint 4: Render MP4 (skip jika file final .mp4 sudah ada & valid)
   const mp4Key = `${jobId}.mp4`;
   const outputMp4Path = path.join(mediaDir, mp4Key);
-  let renderInfo = { width, height, fps };
-  if (!fs.existsSync(outputMp4Path) || fs.statSync(outputMp4Path).size < 100000) {
-    renderInfo = await renderWithLemo({
-      workDir,
-      mixWavPath,
-      outputMp4Path,
-      fps,
-      aspect,
-      grain,
-    });
+  const metaPath = path.join(workDir, 'mpt_result.json');
+
+  let mptData = null;
+  if (fs.existsSync(metaPath)) {
+    try {
+      mptData = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    } catch {}
   }
 
-  // Checkpoint 5: Caption JSON
+  // Checkpoint 1: Render via MoneyPrinterTurbo CLI jika .mp4 belum ada
+  if (!fs.existsSync(outputMp4Path) || fs.statSync(outputMp4Path).size < 100000) {
+    const mptAspect = aspect === 'horizontal' ? '16:9' : '9:16';
+    const voiceName =
+      language === 'id'
+        ? 'id-ID-GadisNeural-Female'
+        : language === 'ms'
+          ? 'ms-MY-YasminNeural-Female'
+          : voiceGender === 'male'
+            ? 'en-US-AndrewMultilingualNeural-Male'
+            : 'en-US-EmmaMultilingualNeural-Female';
+
+    const { stdout } = await execFileAsync(
+      MPT_PYTHON,
+      [
+        'cli.py',
+        '--video-subject', topic,
+        '--video-language', language === 'ms' ? 'ms' : language === 'id' ? 'id' : 'en',
+        '--video-source', 'pixabay',
+        '--video-aspect', mptAspect,
+        '--voice-name', voiceName,
+        '--bgm-type', 'random',
+        '--subtitle-enabled',
+        '--subtitle-display-mode', 'word_by_word',
+        '--subtitle-animation', 'pop_spring',
+        '--video-transition-mode', 'shuffle',
+        '--video-clip-duration', '4',
+      ],
+      { cwd: MPT_DIR, maxBuffer: 20 * 1024 * 1024 }
+    );
+
+    const jsonLine = stdout
+      .split(/\r?\n/)
+      .reverse()
+      .find((line) => line.trim().startsWith('{') && line.includes('"task_id"'));
+    if (!jsonLine) {
+      throw new Error('Output JSON dari MoneyPrinterTurbo tidak ditemukan.');
+    }
+    mptData = JSON.parse(jsonLine);
+    fs.writeFileSync(metaPath, JSON.stringify(mptData, null, 2), 'utf8');
+
+    const rawFinalMp4 = mptData?.result?.videos?.[0];
+    if (!rawFinalMp4 || !fs.existsSync(rawFinalMp4)) {
+      throw new Error('File final-1.mp4 dari MoneyPrinterTurbo tidak ditemukan.');
+    }
+
+    // Optimasi streaming cepat (+faststart, maxrate 1600k)
+    await execFileAsync(
+      'ffmpeg',
+      [
+        '-y', '-loglevel', 'error', '-i', rawFinalMp4,
+        '-c:v', 'libx264', '-preset', 'fast', '-crf', '23', '-maxrate', '1600k', '-bufsize', '3200k', '-pix_fmt', 'yuv420p',
+        '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart',
+        outputMp4Path,
+      ],
+      { maxBuffer: 5 * 1024 * 1024 }
+    );
+  }
+
+  // Hitung durasi sebenarnya via ffprobe
+  let durationSec = Number(mptData?.result?.audio_duration || 35);
+  try {
+    const { stdout: durOut } = await execFileAsync('ffprobe', [
+      '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', outputMp4Path,
+    ]);
+    const parsedDur = parseFloat(durOut.trim());
+    if (Number.isFinite(parsedDur) && parsedDur > 0) durationSec = parsedDur;
+  } catch {}
+
+  const scriptText = String(mptData?.result?.script || topic);
+  const titleShort = topic.split('.')[0].trim().slice(0, 90);
+
+  // Checkpoint 2: Caption SEO YouTube & TikTok
   const captionPath = path.join(workDir, 'caption.json');
   let caption = null;
   if (fs.existsSync(captionPath)) {
@@ -133,11 +126,26 @@ export async function generateAutoVideo({
     } catch {}
   }
   if (!caption) {
-    caption = await generateVideoCaption({ topic, script, brand, geminiApiKey });
+    try {
+      caption = await generateVideoCaption({
+        topic,
+        script: { title: titleShort, language, scenes: [{ narration: scriptText }] },
+        brand,
+        geminiApiKey,
+      });
+    } catch {
+      caption = {
+        title: `${titleShort} #Shorts`,
+        caption: `${scriptText.slice(0, 220)} Visit mijdigital.my!`,
+        hashtags: ['#MIJDigital', '#WebDesign', '#BusinessAutomation', '#Shorts', '#TikTokBusiness'],
+      };
+    }
     fs.writeFileSync(captionPath, JSON.stringify(caption, null, 2), 'utf8');
   }
 
   const stat = fs.statSync(outputMp4Path);
+  const width = aspect === 'horizontal' ? 1920 : 1080;
+  const height = aspect === 'horizontal' ? 1080 : 1920;
 
   return {
     ok: true,
@@ -146,14 +154,13 @@ export async function generateAutoVideo({
     videoUrl: publicBaseUrl ? `${publicBaseUrl}/media/${mp4Key}` : `/media/${mp4Key}`,
     watchUrl: publicBaseUrl ? `${publicBaseUrl}/watch/${mp4Key}` : `/watch/${mp4Key}`,
     sizeBytes: stat.size,
-    durationSec: timings.totalDurationSec,
-    width: renderInfo.width,
-    height: renderInfo.height,
-    fps: renderInfo.fps,
-    style: { id: style.id, name: style.name, category: style.category },
-    title: script.title,
+    durationSec,
+    width,
+    height,
+    fps,
+    style: { id: 'moneyprinter-pixabay', name: 'MoneyPrinterTurbo (Pixabay HD)', category: 'Stock Video' },
+    title: titleShort,
     caption,
-    script,
-    srtPath,
+    script: { title: titleShort, text: scriptText },
   };
 }

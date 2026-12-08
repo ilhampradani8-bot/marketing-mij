@@ -57,6 +57,12 @@ export async function generateAutoVideo({
             ? 'en-US-AndrewMultilingualNeural-Male'
             : 'en-US-EmmaMultilingualNeural-Female';
 
+    const b2bScriptPrompt =
+      'Write a punchy 25-35 second spoken video script for business owners, founders, and company directors (B2B decision makers). ' +
+      'Structure: (1) 3-second hook about a costly business bottleneck (lost leads, slow checkout, manual admin chaos), ' +
+      '(2) real revenue/time impact for the company, (3) how a custom digital system solves it cleanly, ' +
+      '(4) clear CTA to mijdigital.my. Use natural spoken English, short sentences, concrete visual scenes (office meeting, founder on laptop, retail shop, analytics dashboard), zero emojis.';
+
     const { stdout } = await execFileAsync(
       MPT_PYTHON,
       [
@@ -65,13 +71,15 @@ export async function generateAutoVideo({
         '--video-language', language === 'ms' ? 'ms' : language === 'id' ? 'id' : 'en',
         '--video-source', 'pixabay',
         '--video-aspect', mptAspect,
+        '--match-materials-to-script',
+        '--video-script-prompt', b2bScriptPrompt,
         '--voice-name', voiceName,
         '--bgm-type', 'random',
         '--subtitle-enabled',
         '--subtitle-display-mode', 'word_by_word',
         '--subtitle-animation', 'pop_spring',
         '--video-transition-mode', 'shuffle',
-        '--video-clip-duration', '4',
+        '--video-clip-duration', '3.5',
       ],
       { cwd: MPT_DIR, maxBuffer: 20 * 1024 * 1024 }
     );

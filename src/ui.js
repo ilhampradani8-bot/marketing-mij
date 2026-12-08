@@ -200,6 +200,7 @@ export function renderAdminHTML() {
       <button class="nav-btn" data-tab="jadwal" onclick="switchTab('jadwal')">Schedule</button>
       <button class="nav-btn" data-tab="analitik" onclick="switchTab('analitik')">Analytics</button>
       <button class="nav-btn" data-tab="youtube" onclick="switchTab('youtube')">YouTube</button>
+      <button class="nav-btn" data-tab="tiktok" onclick="switchTab('tiktok')">TikTok</button>
       <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Logs</button>
     </aside>
 
@@ -229,6 +230,7 @@ export function renderAdminHTML() {
         <button class="nav-btn" data-tab="jadwal" onclick="switchTab('jadwal')">Schedule</button>
         <button class="nav-btn" data-tab="analitik" onclick="switchTab('analitik')">Analytics</button>
         <button class="nav-btn" data-tab="youtube" onclick="switchTab('youtube')">YouTube</button>
+        <button class="nav-btn" data-tab="tiktok" onclick="switchTab('tiktok')">TikTok</button>
         <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Logs</button>
       </div>
 
@@ -237,6 +239,7 @@ export function renderAdminHTML() {
       <div id="tab-jadwal" class="hidden"></div>
       <div id="tab-analitik" class="hidden"></div>
       <div id="tab-youtube" class="hidden"></div>
+      <div id="tab-tiktok" class="hidden"></div>
       <div id="tab-logs" class="hidden"></div>
     </div>
   </div>
@@ -485,6 +488,7 @@ export function renderAdminHTML() {
           tasks.push(api('/api/status').then(s => loadAnalytics(s)));
         }
         if (tabs.includes('youtube')) tasks.push(loadYouTube());
+        if (tabs.includes('tiktok')) tasks.push(loadTikTok());
         if (tabs.includes('logs')) tasks.push(loadLogs());
         await Promise.all(tasks);
       } catch (e) {
@@ -544,7 +548,7 @@ export function renderAdminHTML() {
     }
 
     function switchTab(name) {
-      ['projects', 'contents', 'jadwal', 'analitik', 'youtube', 'logs'].forEach(t => {
+      ['projects', 'contents', 'jadwal', 'analitik', 'youtube', 'tiktok', 'logs'].forEach(t => {
         document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
       });
       document.querySelectorAll('.nav-btn').forEach(b => {
@@ -563,7 +567,7 @@ export function renderAdminHTML() {
         document.getElementById('app-view').classList.remove('hidden');
         applyNavMode(localStorage.getItem(MODE_KEY) || 'tab');
         document.getElementById('myt-clock').textContent = status.mytNow + ' • UTM 24/7 Engine (8 Active Accounts incl. YT)';
-        await Promise.all([loadPushedProjects(), loadContents(), loadCalendar(), loadAnalytics(status), loadYouTube(), loadLogs()]);
+        await Promise.all([loadPushedProjects(), loadContents(), loadCalendar(), loadAnalytics(status), loadYouTube(), loadTikTok(), loadLogs()]);
         connectRealtime();
       } catch (e) {
         if (e.message !== 'Unauthorized') toast(e.message);
@@ -947,6 +951,29 @@ export function renderAdminHTML() {
         document.getElementById('tab-youtube').innerHTML = topCard + jobsHtml + ideasHtml;
       } catch (e) {
         document.getElementById('tab-youtube').innerHTML = '<div class="card">Error loading YouTube tab: ' + e.message + '</div>';
+      }
+    }
+
+    async function loadTikTok() {
+      try {
+        const [ideasRes, jobsRes] = await Promise.all([api('/api/video/ideas'), api('/api/video/jobs')]);
+        const ideas = ideasRes.items || [];
+        const jobs = jobsRes.items || [];
+        const topCard = '<div class="card"><div class="row-between"><div><h3 style="margin:0">TikTok Studio (@easy_company5)</h3><div class="subtitle">MoneyPrinterTurbo (Pixabay HD + Groq) • B2B Soft-Hook • Status: <b>PAUSED (Menunggu Approval Video)</b></div></div></div></div>';
+
+        const jobsHtml = '<div class="card"><h3 style="margin-top:0">TikTok Video Queue (' + jobs.length + ')</h3>' + (jobs.length === 0 ? '<div class="subtitle">No TikTok videos yet.</div>' : jobs.map(j => {
+          const ttSt = j.tiktok_status || (j.tiktok_post_id ? 'PUBLISHED' : 'NOT_SENT');
+          const badgeCls = ttSt === 'PUBLISHED' ? 'PUBLISHED' : (ttSt === 'SCHEDULED' ? 'SCHEDULED' : (ttSt === 'PUBLISH_FAILED' ? 'ERROR' : 'APPROVED'));
+          const badge = '<span class="badge badge-' + badgeCls + '">' + ttSt + '</span>';
+          const timeMYT = (j.updated_myt || j.created_myt || j.created_at || '') + ' MYT';
+          return '<div class="card" style="background:var(--surface-2);margin-bottom:8px"><div class="row-between"><div><b>' + j.title.replace(/</g, '&lt;') + '</b> ' + badge + '<div class="subtitle">Engine: ' + j.style_id + ' • ' + Math.round(j.duration_sec) + 's • ' + timeMYT + (j.tiktok_post_id ? ' • Buffer TT ID: ' + j.tiktok_post_id : '') + '</div></div><div class="actions"><a href="' + j.watch_url + '" target="_blank"><button class="secondary">Watch</button></a></div></div><div style="font-size:0.82rem;margin-top:6px;white-space:pre-wrap;color:var(--muted)">' + (j.caption_text || '').replace(/</g, '&lt;') + '</div></div>';
+        }).join('')) + '</div>';
+
+        const ideasHtml = '<div class="card"><h3 style="margin-top:0">TikTok B2B Soft-Hook Ideas (' + ideas.length + ')</h3>' + (ideas.length === 0 ? '<div class="subtitle">No ideas yet.</div>' : ideas.map(i => '<div style="padding:8px 0;border-bottom:1px solid var(--border)"><div class="row-between"><b>' + i.title.replace(/</g, '&lt;') + '</b><span class="badge">' + i.style_id + ' · ' + i.status + '</span></div><div class="subtitle">' + (i.created_myt || i.created_at || '') + ' MYT • SEO: ' + (i.seo_keyword || '-') + ' • ' + (i.layman_analogy || '').replace(/</g, '&lt;') + '</div></div>').join('')) + '</div>';
+
+        document.getElementById('tab-tiktok').innerHTML = topCard + jobsHtml + ideasHtml;
+      } catch (e) {
+        document.getElementById('tab-tiktok').innerHTML = '<div class="card">Error loading TikTok tab: ' + e.message + '</div>';
       }
     }
 

@@ -118,7 +118,10 @@ function broadcastDataChangesIfAny() {
       changed.push('analitik');
     }
     if (next.logs !== lastFingerprints.logs) changed.push('logs');
-    if (next.youtube !== lastFingerprints.youtube) changed.push('youtube');
+    if (next.youtube !== lastFingerprints.youtube) {
+      changed.push('youtube');
+      changed.push('tiktok');
+    }
     lastFingerprints = next;
 
     if (changed.length > 0) {

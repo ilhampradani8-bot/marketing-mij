@@ -99,6 +99,7 @@ async function publishYouTubeWithNextDayFallback({ posts, mediaUrl, videoTitle }
     videoTitle,
   });
   let ttId = '';
+  let ttStatus = CHANNELS.tt_main?.enabled ? 'PENDING' : 'PAUSED';
   if (CHANNELS.tt_main?.enabled) {
     try {
       const tt = await publishChannelWithNextDayFallback({
@@ -108,11 +109,13 @@ async function publishYouTubeWithNextDayFallback({ posts, mediaUrl, videoTitle }
         videoTitle,
       });
       ttId = tt.postRes?.id || '';
+      ttStatus = tt.status || 'PUBLISHED';
     } catch (ttErr) {
+      ttStatus = 'PUBLISH_FAILED';
       console.warn('[marketing-mij-video] TikTok push warning:', ttErr.message || ttErr);
     }
   }
-  return { status: yt.status, ytResult: yt.postRes, ttId };
+  return { status: yt.status, ytResult: yt.postRes, ttId, ttStatus };
 }
 
 function minutesSinceLastJob() {
@@ -253,9 +256,11 @@ export async function runOneVideoCycle({ autoPublishYouTube = true, force = fals
             videoTitle: captionTitle,
           });
           ytResult = pub.ytResult;
-          videoDb.prepare(`UPDATE video_jobs SET status = ?, youtube_post_id = ?, error_message = '', updated_at = datetime('now') WHERE job_id = ?`).run(
+          videoDb.prepare(`UPDATE video_jobs SET status = ?, youtube_post_id = ?, tiktok_post_id = ?, tiktok_status = ?, error_message = '', updated_at = datetime('now') WHERE job_id = ?`).run(
             pub.status,
             ytResult.id || '',
+            pub.ttId || '',
+            pub.ttStatus || 'PAUSED',
             res.jobId
           );
           if (ytResult.id) {

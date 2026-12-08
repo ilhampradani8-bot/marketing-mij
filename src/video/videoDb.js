@@ -50,4 +50,10 @@ export function initVideoDB() {
   try {
     videoDb.exec(`ALTER TABLE video_ideas ADD COLUMN last_job_id TEXT NOT NULL DEFAULT ''`);
   } catch {}
+  try {
+    videoDb.exec(`ALTER TABLE video_jobs ADD COLUMN tiktok_post_id TEXT NOT NULL DEFAULT ''`);
+  } catch {}
+  try {
+    videoDb.exec(`ALTER TABLE video_jobs ADD COLUMN tiktok_status TEXT NOT NULL DEFAULT ''`);
+  } catch {}
 }

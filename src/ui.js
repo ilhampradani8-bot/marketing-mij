@@ -959,7 +959,7 @@ export function renderAdminHTML() {
         const [ideasRes, jobsRes] = await Promise.all([api('/api/video/ideas'), api('/api/video/jobs')]);
         const ideas = ideasRes.items || [];
         const jobs = jobsRes.items || [];
-        const topCard = '<div class="card"><div class="row-between"><div><h3 style="margin:0">TikTok Studio (@easy_company5)</h3><div class="subtitle">MoneyPrinterTurbo (Pixabay HD + Groq) • B2B Soft-Hook • Status: <b>PAUSED (Menunggu Approval Video)</b></div></div></div></div>';
+        const topCard = '<div class="card"><div class="row-between"><div><h3 style="margin:0">TikTok Studio (MIJ Digital)</h3><div class="subtitle">MoneyPrinterTurbo (Pixabay HD + Groq) • B2B Soft-Hook • Status: <b style="color:#16a34a">ACTIVE (Auto-Post 3x/hari)</b></div></div></div></div>';
 
         const jobsHtml = '<div class="card"><h3 style="margin-top:0">TikTok Video Queue (' + jobs.length + ')</h3>' + (jobs.length === 0 ? '<div class="subtitle">No TikTok videos yet.</div>' : jobs.map(j => {
           const ttSt = j.tiktok_status || (j.tiktok_post_id ? 'PUBLISHED' : 'NOT_SENT');

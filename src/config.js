@@ -113,14 +113,14 @@ export const CHANNELS = {
     role: 'tt_main',
     service: 'tiktok',
     tokenEnv: 'BUFFER_GBP_TOKEN',
-    handle: '@easy_company5 (TikTok)',
+    handle: 'MIJ Digital (TikTok)',
     name: 'MIJ Digital (TikTok)',
     channelId: '6b17afa15ead0a865d54e01b',
     allowedDaysMYT: [0, 1, 2, 3, 4, 5, 6],
     maxPerDay: 3,
     allowMedia: true,
     requireMedia: true,
-    enabled: false, // Tahan dulu sampai kualitas video TikTok disetujui user
+    enabled: true,
   },
 };
 

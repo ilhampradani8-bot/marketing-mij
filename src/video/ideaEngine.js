@@ -1,6 +1,7 @@
 import { getRealtimeSEOContext } from '../seoRealtime.js';
 import { callGeminiWithRotation } from './geminiClient.js';
 import { listStyles } from './styles.js';
+import { getRealtimeTikTokTrends } from './tiktokTrends.js';
 import { videoDb } from './videoDb.js';
 
 /**
@@ -31,7 +32,10 @@ export async function generateOrganicVideoIdeas({
     ? VIDEO_PILLAR_TOPICS[recentRows.length % VIDEO_PILLAR_TOPICS.length]
     : (VIDEO_PILLAR_TOPICS.find((p) => p.pillar === pillar) || VIDEO_PILLAR_TOPICS[0]);
 
-  const seo = await getRealtimeSEOContext(chosenPillar.pillar, chosenPillar.seeds);
+  const [seo, ttTrends] = await Promise.all([
+    getRealtimeSEOContext(chosenPillar.pillar, chosenPillar.seeds),
+    getRealtimeTikTokTrends({ seeds: chosenPillar.seeds }),
+  ]);
 
   const styles = listStyles();
   const styleChoices = styles
@@ -42,21 +46,23 @@ export async function generateOrganicVideoIdeas({
 
   const langText = language === 'ms' ? 'Bahasa Melayu Malaysia' : language === 'en' ? 'English' : 'Bahasa Indonesia';
 
-  const prompt = `Kamu adalah Content Strategist YouTube Shorts & Video Feed untuk MIJ Digital (jasa website custom & sistem bisnis).
-Buat ${count} ide video edukasi/cerita **khusus untuk orang awam & pemilik bisnis** (bukan developer) berbasis kata kunci SEO real-time berikut:
+  const prompt = `Kamu adalah Content Strategist YouTube Shorts & TikTok B2B untuk MIJ Digital (jasa website custom & sistem bisnis).
+Buat ${count} ide video **soft-hook edukasi/insight khusus untuk audiens PEBISNIS, FOUNDER, & PEMILIK PERUSAHAAN** (bukan hard-selling, tujuannya memperluas jangkauan/reach, saves, & shares) berbasis data SEO & tren real-time berikut:
 
 Fokus Tema Wajib Hari Ini: ${chosenPillar.focus}
 Kata Kunci SEO Suggest: ${(seo.suggestions || []).slice(0, 12).join(' | ')}
-Topik Trending: ${(seo.trends || []).slice(0, 8).join(' | ')}
+Topik Trending & TikTok/YT Hooks: ${[...(ttTrends.trendingHooks || []), ...(seo.trends || [])].slice(0, 10).join(' | ')}
+Tren Harian Global/MY: ${(ttTrends.dailyTrends || []).slice(0, 6).join(' | ')}
 Ide Terbaru yang SUDAH PERNAH DIBUAT (DILARANG DUPLIKAT ATAU MIRIP): ${recentTitles.slice(0, 15).join(' ; ') || 'Belum ada'}
 Keyword yang SUDAH DIPAKAI (DILARANG PAKAI LAGI): ${recentKeywords.slice(0, 10).join(' | ') || 'Belum ada'}
 
-Style Video Lemo-Opuscar yang tersedia: ${styleChoices}
+Style Video yang tersedia: ${styleChoices}
 
 Aturan Wajib:
 1. Bahasa: ${langText}.
-2. Setiap ide harus berupa **cerita pendek / analogi dunia nyata** yang langsung nyambung dengan masalah pemilik usaha (mis. toko sepi, pembeli kabur, booking berantakan, website lemot, keamanan toko online).
-3. Gunakan \`styleId\`: \`"moneyprinter-pixabay"\` (mesin utama MoneyPrinterTurbo + Pixabay HD).
+2. Gaya **SOFT-HOOK B2B (bukan jualan memaksa)**: mulai dengan realitas sehari-hari yang langsung bikin pemilik usaha/founder mengangguk (mis. pelanggan kabur karena web lambat, chat malam hari terlewat, tim habis waktu salin data manual), beri insight ringan yang berguna, dan selipkan solusi sistem digital dengan halus.
+3. \`laymanAnalogy\` harus menggambarkan situasi nyata di kantor/toko/bisnis yang mudah divisualisasikan dengan stok video nyata (founder di laptop, rapat tim, toko retail, pelanggan pakai HP).
+4. Gunakan \`styleId\`: \`"moneyprinter-pixabay"\` (mesin utama MoneyPrinterTurbo + Pixabay HD).
 4. Kembalikan JSON persis:
 {
   "ideas": [

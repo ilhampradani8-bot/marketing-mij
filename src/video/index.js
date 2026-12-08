@@ -88,15 +88,14 @@ export async function generateAutoVideo({
           ? 'ms-MY-YasminNeural-Female'
           : voiceGender === 'male'
             ? 'en-US-AndrewMultilingualNeural-Male'
-            : 'en-US-EmmaMultilingualNeural-Female';
+            : 'en-US-AriaNeural-Female';
 
     const b2bScriptPrompt =
-      'Write a punchy 25-35 second spoken video script for business owners, founders, and growing companies. ' +
-      'Tone: confident, uplifting, insightful, and conversational (NOT sad, gloomy, or pushy sales), designed for broad reach, saves, and shares. ' +
-      'Match the exact mood of the topic (whether it is a growth tip, founder win, smart automation insight, or quick fix). ' +
-      'Structure: (1) intriguing 3-second hook (curiosity, smart insight, or relatable founder moment), ' +
-      '(2) practical takeaway business owners immediately appreciate, (3) natural example of how smooth digital systems help companies scale, ' +
-      '(4) soft closing mention of mijdigital.my. Use natural spoken English, short sentences, concrete everyday business scenes (smiling founder on laptop, modern cafe, office collaboration, happy customer paying by phone), zero emojis.';
+      'Write a high-energy, punchy 25-35 second spoken video script for business owners, founders, and growing companies. ' +
+      'Tone: energetic, confident, upbeat, and inspiring (like a sharp founder sharing a winning playbook — NOT sad or slow), designed for high retention, saves, and shares. ' +
+      'Structure: (1) bold, fast 3-second hook that sparks instant curiosity, ' +
+      '(2) crisp, actionable insight business owners love, (3) real example of how modern digital systems multiply speed & growth, ' +
+      '(4) energetic closing CTA to mijdigital.my. Use natural spoken English, short punchy sentences, concrete everyday business scenes (smiling founder on laptop, modern cafe, office collaboration, mobile payment), zero emojis.';
 
     const videoTermsStr = await generateLiteralStockTerms({ topic, geminiApiKey });
 
@@ -112,12 +111,13 @@ export async function generateAutoVideo({
         '--match-materials-to-script',
         '--video-script-prompt', b2bScriptPrompt,
         '--voice-name', voiceName,
+        '--voice-rate', '1.15',
         '--bgm-type', 'random',
         '--subtitle-enabled',
         '--subtitle-display-mode', 'word_by_word',
         '--subtitle-animation', 'pop_spring',
         '--video-transition-mode', 'fade-in',
-        '--video-clip-duration', '3',
+        '--video-clip-duration', '2',
       ],
       { cwd: MPT_DIR, maxBuffer: 20 * 1024 * 1024 }
     );

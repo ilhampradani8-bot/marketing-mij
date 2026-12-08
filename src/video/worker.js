@@ -64,6 +64,17 @@ async function retryPendingYouTubePush() {
   const pendingJob = videoDb.prepare(`SELECT * FROM video_jobs WHERE status = 'PUBLISH_FAILED' ORDER BY id ASC LIMIT 1`).get();
   if (!pendingJob || !pendingJob.video_url) return null;
 
+  const { dateStr } = getMYTParts();
+  const lastUpdatedMYT = videoDb
+    .prepare(`SELECT substr(datetime(updated_at, '+8 hours'), 1, 10) AS d FROM video_jobs WHERE id = ?`)
+    .get(pendingJob.id)?.d;
+  if (
+    lastUpdatedMYT === dateStr &&
+    String(pendingJob.error_message || '').toLowerCase().includes('maximum number of posts')
+  ) {
+    return { retried: false, skipped: 'buffer_daily_limit_wait_tomorrow' };
+  }
+
   try {
     const ytResult = await publishToBuffer({
       token: BUFFER_GBP_TOKEN,

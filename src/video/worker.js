@@ -44,12 +44,51 @@ function countTodayJobsMYT() {
   const row = videoDb
     .prepare(`
       SELECT COUNT(*) AS cnt FROM video_jobs
-      WHERE status IN ('PUBLISHED','PUBLISH_FAILED')
+      WHERE status IN ('PUBLISHED','SCHEDULED','PUBLISH_FAILED')
         AND substr(datetime(created_at, '+8 hours'), 1, 10) = ?
         AND substr(datetime(created_at, '+8 hours'), 12, 8) >= '09:00:00'
     `)
     .get(dateStr);
   return Number(row?.cnt || 0);
+}
+
+async function publishYouTubeWithNextDayFallback({ posts, mediaUrl, videoTitle }) {
+  try {
+    const ytResult = await publishToBuffer({
+      token: BUFFER_GBP_TOKEN,
+      channelId: CHANNELS.yt_main.channelId,
+      service: 'youtube',
+      posts,
+      mediaUrl,
+      videoTitle,
+    });
+    return { status: 'PUBLISHED', ytResult };
+  } catch (err) {
+    const msg = String(err.message || err).toLowerCase();
+    if (!msg.includes('maximum number of posts')) throw err;
+
+    for (let dayOffset = 1; dayOffset <= 3; dayOffset++) {
+      const due = new Date(Date.now() + dayOffset * 24 * 3600 * 1000);
+      due.setUTCHours(2, 0, 0, 0); // 10:00 MYT
+      try {
+        const ytResult = await publishToBuffer({
+          token: BUFFER_GBP_TOKEN,
+          channelId: CHANNELS.yt_main.channelId,
+          service: 'youtube',
+          posts,
+          mediaUrl,
+          videoTitle,
+          dueAt: due.toISOString(),
+        });
+        return { status: 'SCHEDULED', ytResult };
+      } catch (nextErr) {
+        if (!String(nextErr.message || nextErr).toLowerCase().includes('maximum number of posts')) {
+          throw nextErr;
+        }
+      }
+    }
+    throw err;
+  }
 }
 
 function minutesSinceLastJob() {
@@ -76,19 +115,17 @@ async function retryPendingYouTubePush() {
   }
 
   try {
-    const ytResult = await publishToBuffer({
-      token: BUFFER_GBP_TOKEN,
-      channelId: CHANNELS.yt_main.channelId,
-      service: 'youtube',
+    const { status, ytResult } = await publishYouTubeWithNextDayFallback({
       posts: [pendingJob.caption_text || pendingJob.caption_title],
       mediaUrl: pendingJob.video_url,
       videoTitle: pendingJob.caption_title,
     });
-    videoDb.prepare(`UPDATE video_jobs SET status = 'PUBLISHED', youtube_post_id = ?, error_message = '', updated_at = datetime('now') WHERE id = ?`).run(
+    videoDb.prepare(`UPDATE video_jobs SET status = ?, youtube_post_id = ?, error_message = '', updated_at = datetime('now') WHERE id = ?`).run(
+      status,
       ytResult.id || '',
       pendingJob.id
     );
-    return { retried: true, jobId: pendingJob.job_id, youtube: ytResult };
+    return { retried: true, status, jobId: pendingJob.job_id, youtube: ytResult };
   } catch (err) {
     videoDb.prepare(`UPDATE video_jobs SET error_message = ?, updated_at = datetime('now') WHERE id = ?`).run(
       String(err.message || err).slice(0, 300),
@@ -186,15 +223,14 @@ export async function runOneVideoCycle({ autoPublishYouTube = true, force = fals
       let ytResult = null;
       if (autoPublishYouTube && BUFFER_GBP_TOKEN && CHANNELS.yt_main?.enabled) {
         try {
-          ytResult = await publishToBuffer({
-            token: BUFFER_GBP_TOKEN,
-            channelId: CHANNELS.yt_main.channelId,
-            service: 'youtube',
+          const pub = await publishYouTubeWithNextDayFallback({
             posts: [captionFull || captionTitle],
             mediaUrl: res.videoUrl,
             videoTitle: captionTitle,
           });
-          videoDb.prepare(`UPDATE video_jobs SET status = 'PUBLISHED', youtube_post_id = ?, error_message = '', updated_at = datetime('now') WHERE job_id = ?`).run(
+          ytResult = pub.ytResult;
+          videoDb.prepare(`UPDATE video_jobs SET status = ?, youtube_post_id = ?, error_message = '', updated_at = datetime('now') WHERE job_id = ?`).run(
+            pub.status,
             ytResult.id || '',
             res.jobId
           );

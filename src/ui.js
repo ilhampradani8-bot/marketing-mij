@@ -934,10 +934,11 @@ export function renderAdminHTML() {
         const topCard = '<div class="card"><div class="row-between"><div><h3 style="margin:0">YouTube Shorts Studio (MIJ Digital)</h3><div class="subtitle">Isolated Video Engine (marketing-mij-video.service) • English Shorts • Real-Time SEO + Anti-Duplicate</div></div></div></div>';
 
         const jobsHtml = '<div class="card"><h3 style="margin-top:0">Rendered Videos & Shorts (' + jobs.length + ')</h3>' + (jobs.length === 0 ? '<div class="subtitle">No rendered videos yet.</div>' : jobs.map(j => {
-          const badgeCls = j.status === 'PUBLISHED' ? 'PUBLISHED' : (j.status === 'PUBLISH_FAILED' || j.status === 'FAILED' ? 'ERROR' : 'APPROVED');
+          const badgeCls = j.status === 'PUBLISHED' ? 'PUBLISHED' : (j.status === 'SCHEDULED' ? 'SCHEDULED' : (j.status === 'PUBLISH_FAILED' || j.status === 'FAILED' ? 'ERROR' : 'APPROVED'));
           const badge = '<span class="badge badge-' + badgeCls + '">' + j.status + '</span>';
           const timeMYT = (j.updated_myt || j.created_myt || j.created_at || '') + ' MYT';
-          const errHtml = j.error_message ? '<div style="color:#dc2626;font-size:0.78rem;margin-top:4px">Error: ' + String(j.error_message).replace(/</g, '&lt;') + '</div>' : '';
+          const cleanErr = String(j.error_message || '').replace(/^Buffer createPost gagal:\s*/i, '');
+          const errHtml = cleanErr ? '<div style="color:#dc2626;font-size:0.78rem;margin-top:4px">' + cleanErr.replace(/</g, '&lt;') + '</div>' : '';
           return '<div class="card" style="background:var(--surface-2);margin-bottom:8px"><div class="row-between"><div><b>' + j.title.replace(/</g, '&lt;') + '</b> ' + badge + '<div class="subtitle">Style: ' + j.style_id + ' • ' + Math.round(j.duration_sec) + 's • ' + timeMYT + (j.youtube_post_id ? ' • Buffer ID: ' + j.youtube_post_id : '') + '</div></div><div class="actions"><a href="' + j.watch_url + '" target="_blank"><button class="secondary">Watch</button></a></div></div>' + errHtml + '<div style="font-size:0.82rem;margin-top:6px;white-space:pre-wrap;color:var(--muted)">' + (j.caption_text || '').replace(/</g, '&lt;') + '</div></div>';
         }).join('')) + '</div>';
 

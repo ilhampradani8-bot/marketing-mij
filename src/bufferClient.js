@@ -6,7 +6,7 @@ const BUFFER_API_URL = 'https://api.buffer.com';
  * Mengirim postingan ke Buffer GraphQL API (CreatePostInput).
  * Mendukung Threads (single/thread + topic + image), Instagram (wajib image), Facebook Page, dan X/Twitter.
  */
-export async function publishToBuffer({ token, channelId, service = 'threads', posts, mediaUrl = '', topicTag = '', videoTitle = '' }) {
+export async function publishToBuffer({ token, channelId, service = 'threads', posts, mediaUrl = '', topicTag = '', videoTitle = '', dueAt = null }) {
   if (!token) {
     throw new Error('Buffer API token belum dikonfigurasi.');
   }
@@ -34,7 +34,8 @@ export async function publishToBuffer({ token, channelId, service = 'threads', p
     channelId,
     text: cleanPosts[0],
     schedulingType: 'automatic',
-    mode: 'shareNow',
+    mode: dueAt ? 'customScheduled' : 'shareNow',
+    ...(dueAt ? { dueAt } : {}),
     saveToDraft: false,
     needsApproval: false,
     assets,

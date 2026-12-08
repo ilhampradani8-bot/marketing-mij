@@ -40,8 +40,10 @@ export function getStyle(styleId) {
     category: 'Lemo-Opuscar',
   };
   const styleMdPath = path.join(LEMO_LIB, 'styles', found.id, 'STYLE.md');
+  const demoMdPath = path.join(LEMO_LIB, 'styles', found.id, 'DEMO.md');
   const stylePrompt = fs.existsSync(styleMdPath) ? fs.readFileSync(styleMdPath, 'utf8') : '';
-  return { ...found, styleMdPath, stylePrompt };
+  const demoPrompt = fs.existsSync(demoMdPath) ? fs.readFileSync(demoMdPath, 'utf8') : '';
+  return { ...found, styleMdPath, demoMdPath, stylePrompt, demoPrompt };
 }
 
 /**

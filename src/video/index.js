@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildAudioTrack } from './audioEngine.js';
-import { renderWithLemo } from './renderer.js';
+import { renderWithLemo, verifyStillWithLemo } from './renderer.js';
 import { generateLemoFilmHtml, generateVideoCaption, generateVideoScript } from './storyPlanner.js';
 import { getStyle, listStyles, pickBestStyleForTopic } from './styles.js';
 
@@ -84,20 +84,29 @@ export async function generateAutoVideo({
     timings = audioOut.timings;
   }
 
-  // Checkpoint 3: HTML & Lemo Engine files (100% dinamis per ide via generateLemoFilmHtml)
+  // Checkpoint 3: HTML & Lemo Engine files (100% dinamis per ide via generateLemoFilmHtml + still.mjs guard)
   const indexHtmlPath = path.join(workDir, 'index.html');
   if (!fs.existsSync(indexHtmlPath)) {
-    const html = await generateLemoFilmHtml({
-      script,
-      timings,
-      style,
-      width,
-      height,
-      geminiApiKey,
-      audioPath: mixWavPath,
-      showSubtitles: false,
-    });
-    fs.writeFileSync(indexHtmlPath, html, 'utf8');
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const html = await generateLemoFilmHtml({
+        script,
+        timings,
+        style,
+        width,
+        height,
+        geminiApiKey,
+        audioPath: mixWavPath,
+        showSubtitles: false,
+      });
+      fs.writeFileSync(indexHtmlPath, html, 'utf8');
+      try {
+        await verifyStillWithLemo({ workDir, width, height });
+        break;
+      } catch (err) {
+        if (attempt === 1) throw err;
+        fs.unlinkSync(indexHtmlPath);
+      }
+    }
   }
 
   // Checkpoint 4: Render MP4 (skip jika file final .mp4 sudah ada & valid)

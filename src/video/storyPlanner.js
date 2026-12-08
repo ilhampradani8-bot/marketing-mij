@@ -203,7 +203,8 @@ export async function generateLemoFilmHtml({
   audioPath = '',
   showSubtitles = false,
 }) {
-  const stylePrompt = (style.stylePrompt || '').slice(0, 3500);
+  const stylePrompt = (style.stylePrompt || '').slice(0, 9000);
+  const demoPrompt = (style.demoPrompt || '').slice(0, 10000);
   // Gabungkan data script + timings per scene agar scene.headline / scene.subtext tidak pernah undefined
   const mergedTimings = {
     ...timings,
@@ -230,28 +231,29 @@ export async function generateLemoFilmHtml({
     }
   }
 
-  const prompt = `Kamu adalah Creative Technologist & Canvas 2D Director untuk Lemo-Opuscar.
-Dengarkan FILE AUDIO terlampir bersama naskah & TIMINGS di bawah ini, lalu tulis SATU fungsi JavaScript bernama \`renderFilm(ctx, t, W, H, SCRIPT, TIMINGS, LIB)\` untuk menggambar film ukuran ${width}x${height} px pada waktu \`t\` (detik, 0 s/d ${timings.totalDurationSec}) yang 100% akurat mengikuti intonasi, jeda, dan tempo suara di audio tersebut.
+  const prompt = `Kamu adalah Creative Technologist & Canvas 2D Director ahli untuk Lemo-Opuscar.
+Dengarkan FILE AUDIO terlampir bersama naskah & TIMINGS di bawah ini, lalu tulis SATU fungsi JavaScript bernama \`renderFilm(ctx, t, W, H, SCRIPT, TIMINGS, LIB)\` untuk menggambar film ukuran ${width}x${height} px pada waktu \`t\` (detik, 0 s/d ${timings.totalDurationSec}) yang 100% mengikuti standar visual Lemo-Opuscar asli!
 
 ATURAN VISUAL STYLE.MD (${style.name}):
 ${stylePrompt}
+
+REFERENSI DEMO ASLI LEMO-OPUSCAR (DEMO.md — ikuti kualitas ilustrasi, tekstur, palet, bayangan, tipografi, dan gerakan kamera ini, JANGAN cuma menggambar kotak/lingkaran polos!):
+${demoPrompt || '(Gunakan ilustrasi multi-layer yang kaya, tekstur kertas/grid, bayangan, dan tipografi poster yang kuat)'}
 
 DATA FILM & TIMELINE AUDIO:
 ${embeddedData}
 
 ATURAN KODE MUTLAK:
-1. ${showSubtitles ? '`LIB` berisi helper Lemo-Opuscar dari `/core/lib.js` PLUS helper aman `LIB.drawWorkTicketSubtitle(ctx, cueText, stationNum, W, H)`.' : '`LIB` berisi helper Lemo-Opuscar dari `/core/lib.js`.'}
-2. DILARANG pakai \`Date.now()\`, \`Math.random()\`, atau state global antar frame. Semua animasi harus murni deterministik dari \`t\`.
-3. Temukan scene aktif dari \`TIMINGS.scenes\` (\`t >= s.startSec && t < s.endSec\`), hitung \`localT = t - s.startSec\` dan \`prog = LIB.clamp(localT / s.durationSec, 0, 1)\`. Setiap item di \`TIMINGS.scenes\` SUDAH berisi \`headline\`, \`subtext\`, \`bullets\`, \`visualDirection\`, \`startSec\`, \`endSec\`, dan \`durationSec\`. Selalu fallback \`String(activeScene.headline || '')\` agar tidak pernah muncul teks \`undefined\`.
-4. WAJIB buat visual yang **langsung dipahami orang awam dalam 1 detik** (hindari diagram rumit atau teks teknis penuh angka):
-   - Gunakan **1 metafora/aksi utama per scene** dengan objek sehari-hari (papan penunjuk, gerbang satpam, rak cepat, gudang arsip, mesin pengepak, lampu hijau menyala).
-   - **WAJIB FULL-WIDTH / FULL-BLEED:** Visual harus memenuhi seluruh lebar layar (\`0 .. ${width}\`) tanpa ruang kosong/margin lebar di kiri-kanan agar enak ditonton di HP maupun desktop.
-   - Jika \`assembly-line-diagram\`: gambar latar kertas \`#F2ECE0\`, siluet pabrik cut-away dinding \`#EE9F87\` & ground \`#24345A\`, ruangan bernomor (\`01..07\`) berbingkai warna spot (\`#E04A2F\`, \`#F3B23A\`, \`#2E8D87\`), pipa berwarna ber-highlight, paket kargo bergerak, dan pekerja mini yang melakukan aksi nyata.
-   - Kamera pan/track mengikuti paket dari stasiun ke stasiun (pull-back di akhir).
-5. ${showSubtitles ? `WAJIB gunakan \`LIB.drawWorkTicketSubtitle(ctx, activeCueText, activeScene.id, W, H)\` di akhir \`renderFilm\` untuk menggambar subtitle.` : `JANGAN menggambar subtitle/teks narasi di bagian bawah layar (fokus penuh 100% ke animasi visual & karakter bergerak!).`}
-6. Semua teks judul/label di Canvas WAJIB singkat (2-4 kata), di-clamp di dalam margin aman \`[48 .. W-48]\`, dan WAJIB memakai \`String(val || '')\` agar tidak pernah mencetak \`undefined\`.
-7. Buat kode yang rapi, ringkas, dan modular (~140-200 baris) agar tidak terpotong.
-8. Kembalikan HANYA kode JavaScript fungsi \`function renderFilm(ctx, t, W, H, SCRIPT, TIMINGS, LIB) { ... }\`. TANPA markdown \`\`\`js, TANPA tag HTML.`;
+1. ${showSubtitles ? '`LIB` berisi helper Lemo-Opuscar dari `/core/lib.js` (`clamp`, `lerp`, `seg`, `ss`, `eio`, `eo`, `spring`, `env`, `mulberry`, `hash`, `vnoise`) PLUS helper `LIB.drawWorkTicketSubtitle(ctx, cueText, stationNum, W, H)`.' : '`LIB` berisi helper Lemo-Opuscar dari `/core/lib.js` (`clamp`, `lerp`, `seg`, `ss`, `eio`, `eo`, `spring`, `env`, `mulberry`, `hash`, `vnoise`).'}
+2. DILARANG pakai \`Date.now()\`, \`Math.random()\`, atau state global antar frame. Semua animasi harus murni deterministik dari \`t\` dan helper \`LIB\`.
+3. Temukan scene aktif dari \`TIMINGS.scenes\` (\`t >= s.startSec && t < s.endSec\`), hitung \`localT = t - s.startSec\` dan \`prog = LIB.clamp(localT / s.durationSec, 0, 1)\`.
+4. **KUALITAS VISUAL WAJIB SETARA DEMO LEMO-OPUSCAR**:
+   - DILARANG menggambar 1 kotak/lingkaran polos per scene! Setiap scene WAJIB memiliki **fungsi gambar adegan kustom** sesuai \`activeScene.visualDirection\` dengan latar bertekstur, multi-layer objek/karakter/ikon detail, bayangan keras/offset atau glow sesuai \`STYLE.md\`, animasi masuk-keluar (\`LIB.spring\`, \`LIB.eo\`, \`LIB.seg\`), serta transisi halus antar scene.
+   - **WAJIB FULL-WIDTH / FULL-BLEED:** Visual memenuhi \`0 .. ${width}\` x \`0 .. ${height}\` untuk format vertikal Shorts (9:16).
+   - Semua teks di layar (badge, headline, label objek) WAJIB dalam **${script.language === 'en' ? '100% ENGLISH ONLY' : script.language}** menggunakan \`String(val || '')\`, di-clamp di dalam margin aman \`[48 .. W-48]\`, dan tidak pernah mencetak \`undefined\`.
+5. ${showSubtitles ? `WAJIB gunakan \`LIB.drawWorkTicketSubtitle(ctx, activeCueText, activeScene.id, W, H)\` di akhir \`renderFilm\` untuk menggambar subtitle.` : `DILARANG keras menggambar subtitle, caption narasi, atau kotak teks percakapan di bagian bawah layar (fokus 100% pada visual & tipografi headline/label adegan).`}
+6. Tulis kode lengkap & kaya detail visual (300-600 baris jika perlu) agar tiap adegan benar-benar hidup dan bervariasi.
+7. Kembalikan HANYA kode JavaScript fungsi \`function renderFilm(ctx, t, W, H, SCRIPT, TIMINGS, LIB) { ... }\` (boleh disertai helper function di dalamnya atau di atasnya). TANPA markdown \`\`\`js, TANPA tag HTML.`;
 
   let jsCode = '';
   for (let attempt = 0; attempt < 2; attempt++) {

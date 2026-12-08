@@ -16,6 +16,34 @@ const VIDEO_PILLAR_TOPICS = [
   { pillar: 'speed', style: 'moneyprinter-pixabay', focus: 'Fast Custom Code vs Bloated Slow Website Templates', seeds: ['website speed optimization', 'custom website vs template', 'fast loading business site'] },
 ];
 
+function tokenizeTitle(str) {
+  return new Set(
+    String(str || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length > 2)
+  );
+}
+
+function isDuplicateTitle(candidate, existingTitles) {
+  const norm = String(candidate || '').toLowerCase().trim();
+  if (!norm) return true;
+  const candSet = tokenizeTitle(norm);
+  for (const prev of existingTitles) {
+    const pNorm = String(prev || '').toLowerCase().trim();
+    if (!pNorm) continue;
+    if (norm === pNorm) return true;
+    const prevSet = tokenizeTitle(pNorm);
+    if (candSet.size === 0 || prevSet.size === 0) continue;
+    let inter = 0;
+    for (const w of candSet) if (prevSet.has(w)) inter++;
+    const union = candSet.size + prevSet.size - inter;
+    if (union > 0 && inter / union >= 0.65) return true;
+  }
+  return false;
+}
+
 export async function generateOrganicVideoIdeas({
   count = 3,
   pillar = 'auto',
@@ -89,10 +117,13 @@ Aturan Wajib:
     VALUES (?, ?, ?, ?, ?, ?, 'NEW')
   `);
 
+  const knownTitles = [...recentTitles];
   const saved = [];
-  for (const item of ideas.slice(0, count)) {
+  for (const item of ideas) {
+    if (saved.length >= count) break;
     const title = String(item.title || '').trim();
-    if (!title) continue;
+    if (!title || isDuplicateTitle(title, knownTitles)) continue;
+    knownTitles.push(title);
     const info = insert.run(
       title,
       String(item.hookAngle || '').trim(),

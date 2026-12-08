@@ -92,10 +92,11 @@ export async function generateAutoVideo({
 
     const b2bScriptPrompt =
       'Write a punchy 25-35 second spoken video script for business owners, founders, and growing companies. ' +
-      'Tone: soft-selling, relatable, and insightful (NOT pushy or salesy), designed for broad reach and saves/shares. ' +
-      'Structure: (1) strong 3-second relatable hook about an everyday business reality (customers checking your site before trusting you, or late-night inquiries), ' +
-      '(2) quick helpful insight that business owners immediately nod to, (3) subtle, natural takeaway on how smooth digital systems help scale effortlessly, ' +
-      '(4) soft closing mention of mijdigital.my. Use natural spoken English, short sentences, concrete everyday business scenes (founder on laptop, coffee shop owner, office team, smartphone), zero emojis.';
+      'Tone: confident, uplifting, insightful, and conversational (NOT sad, gloomy, or pushy sales), designed for broad reach, saves, and shares. ' +
+      'Match the exact mood of the topic (whether it is a growth tip, founder win, smart automation insight, or quick fix). ' +
+      'Structure: (1) intriguing 3-second hook (curiosity, smart insight, or relatable founder moment), ' +
+      '(2) practical takeaway business owners immediately appreciate, (3) natural example of how smooth digital systems help companies scale, ' +
+      '(4) soft closing mention of mijdigital.my. Use natural spoken English, short sentences, concrete everyday business scenes (smiling founder on laptop, modern cafe, office collaboration, happy customer paying by phone), zero emojis.';
 
     const videoTermsStr = await generateLiteralStockTerms({ topic, geminiApiKey });
 
@@ -115,7 +116,7 @@ export async function generateAutoVideo({
         '--subtitle-enabled',
         '--subtitle-display-mode', 'word_by_word',
         '--subtitle-animation', 'pop_spring',
-        '--video-transition-mode', 'shuffle',
+        '--video-transition-mode', 'fade-in',
         '--video-clip-duration', '3',
       ],
       { cwd: MPT_DIR, maxBuffer: 20 * 1024 * 1024 }

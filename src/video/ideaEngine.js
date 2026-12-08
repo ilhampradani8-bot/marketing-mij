@@ -9,11 +9,11 @@ import { videoDb } from './videoDb.js';
  * Sepenuhnya terpisah dari daily_plans Threads/FB/X agar tidak saling mengganggu.
  */
 const VIDEO_PILLAR_TOPICS = [
-  { pillar: 'booking', style: 'moneyprinter-pixabay', focus: 'Online Booking & Automated Appointment Scheduling vs Manual WhatsApp Chaos', seeds: ['online booking system small business', 'appointment scheduling software', 'automated booking website'] },
-  { pillar: 'security', style: 'moneyprinter-pixabay', focus: 'How Website Security, SSL, & Automated Backups Protect Business Data Step-by-Step', seeds: ['small business website security', 'protect customer data online', 'website hacked prevention'] },
-  { pillar: 'crm', style: 'moneyprinter-pixabay', focus: 'Replacing Messy Paper Notes & Spreadsheets with a Simple Custom Dashboard', seeds: ['custom business dashboard', 'replace spreadsheets business app', 'small business crm system'] },
-  { pillar: 'mobile', style: 'moneyprinter-pixabay', focus: 'How a Mobile-First Storefront Turns Visitors Into Instant WhatsApp Orders', seeds: ['mobile friendly business website', 'whatsapp order website', 'ecommerce mobile conversion'] },
-  { pillar: 'speed', style: 'moneyprinter-pixabay', focus: 'Fast Custom Code vs Bloated Slow Website Templates', seeds: ['website speed optimization', 'custom website vs template', 'fast loading business site'] },
+  { pillar: 'growth_wins', style: 'moneyprinter-pixabay', focus: 'How Smart Local Businesses Double Repeat Orders & Look 10x Bigger Online (Inspiring Growth & Wins)', seeds: ['grow small business online', 'increase repeat customers', 'modern business website tips'] },
+  { pillar: 'founder_freedom', style: 'moneyprinter-pixabay', focus: 'Automated Booking & Self-Running Systems That Free Up Founders Time (Freedom & Lifestyle)', seeds: ['online booking system small business', 'automate small business workflow', 'save time business owner'] },
+  { pillar: 'trust_tips', style: 'moneyprinter-pixabay', focus: '3 Quiet Website & Brand Upgrades That Win High-Value Clients Instantly (Actionable Pro Tips)', seeds: ['business website trust signals', 'professional business website', 'win more clients online'] },
+  { pillar: 'mobile_experience', style: 'moneyprinter-pixabay', focus: 'Seamless Mobile Storefront & Instant Checkout Customers Love Using (Smooth Customer Experience)', seeds: ['mobile friendly business website', 'fast mobile checkout', 'whatsapp order website'] },
+  { pillar: 'smart_security', style: 'moneyprinter-pixabay', focus: 'Simple Ways Smart Companies Protect Customer Data & Stay Reliable 24/7 (Reliability & Peace of Mind)', seeds: ['small business website security', 'protect customer data online', 'reliable business website'] },
 ];
 
 function tokenizeTitle(str) {
@@ -88,8 +88,8 @@ Style Video yang tersedia: ${styleChoices}
 
 Aturan Wajib:
 1. Bahasa: ${langText}.
-2. Gaya **SOFT-HOOK B2B (bukan jualan memaksa)**: mulai dengan realitas sehari-hari yang langsung bikin pemilik usaha/founder mengangguk (mis. pelanggan kabur karena web lambat, chat malam hari terlewat, tim habis waktu salin data manual), beri insight ringan yang berguna, dan selipkan solusi sistem digital dengan halus.
-3. \`laymanAnalogy\` harus menggambarkan situasi nyata di kantor/toko/bisnis yang mudah divisualisasikan dengan stok video nyata (founder di laptop, rapat tim, toko retail, pelanggan pakai HP).
+2. Gaya **VARIATIF & POSITIF / SOFT-HOOK B2B** (JANGAN selalu bertema sedih/masalah terus! Variasikan antara: tips praktis yang bikin penasaran, cerita pertumbuhan omzet, kebebasan waktu founder, dan solusi cerdas). Buat pemilik usaha/founder langsung tertarik menyimpan & membagikan videonya.
+3. \`laymanAnalogy\` harus menggambarkan situasi positif/nyata di kantor, kafe, toko modern, atau bisnis yang mudah divisualisasikan dengan stok video nyata (founder tersenyum di laptop, rapat tim kolaboratif, pelanggan bayar pakai HP, toko ramai).
 4. Gunakan \`styleId\`: \`"moneyprinter-pixabay"\` (mesin utama MoneyPrinterTurbo + Pixabay HD).
 4. Kembalikan JSON persis:
 {

@@ -28,16 +28,16 @@ async function generateLiteralStockTerms({ topic, geminiApiKey }) {
     const res = await callGeminiWithRotation({
       apiKey: geminiApiKey,
       prompt: `Given this business video topic: "${topic}"
-Return 7 literal, concrete 2-word stock video search terms (for Pixabay/Pexels) showing real everyday business owners, founders, offices, shops, laptops, or phones.
+Return 12 diverse, literal 2-word stock video search terms (for Pixabay) showing varied scenes of business owners, founders, offices, cafes, laptops, smartphones, and happy customers.
 STRICT RULES:
-- Use ONLY literal visual scenes that exist in stock libraries (examples: "typing laptop", "business meeting", "using smartphone", "coffee shop", "office team", "online shopping", "stressed office", "handshake office", "retail store").
+- Use ONLY literal visual scenes that exist in stock libraries (examples: "typing laptop", "business meeting", "using smartphone", "coffee shop", "office team", "online shopping", "handshake office", "retail store", "barista serving", "founder smiling", "mobile payment", "modern office").
 - NEVER use abstract tech words like "SEO", "CTA", "broken links", "digital experience", "conversion", "automation".
 Return exact JSON: {"terms": ["term 1", "term 2", ...]}`,
       json: true,
-      temperature: 0.4,
+      temperature: 0.5,
     });
     const list = Array.isArray(res?.terms)
-      ? res.terms.map((t) => String(t).replace(/[,;\n]/g, ' ').trim()).filter(Boolean).slice(0, 8)
+      ? res.terms.map((t) => String(t).replace(/[,;\n]/g, ' ').trim()).filter(Boolean).slice(0, 12)
       : [];
     if (list.length >= 4) return list.join(', ');
   } catch {}

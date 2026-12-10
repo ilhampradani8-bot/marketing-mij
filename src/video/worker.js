@@ -102,7 +102,7 @@ async function publishYouTubeWithNextDayFallback({ posts, mediaUrl, videoTitle, 
     });
   }
   let ttId = '';
-  let ttStatus = CHANNELS.tt_main?.enabled ? 'PENDING' : 'PAUSED';
+  let ttStatus = skipTikTok ? '' : (CHANNELS.tt_main?.enabled ? 'PENDING' : 'PAUSED');
   if (!skipTikTok && CHANNELS.tt_main?.enabled) {
     try {
       const tt = await publishChannelWithNextDayFallback({

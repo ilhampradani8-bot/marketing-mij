@@ -464,6 +464,10 @@ export function renderAdminHTML() {
         el.textContent = '● Live (Realtime)';
         el.style.background = '#dcfce7';
         el.style.color = '#166534';
+      } else if (state === 'offline') {
+        el.textContent = '● Edge Cache (UTM Maintenance)';
+        el.style.background = '#ffedd5';
+        el.style.color = '#9a3412';
       } else if (state === 'reconnecting') {
         el.textContent = '● Reconnecting...';
         el.style.background = '#fef3c7';
@@ -530,6 +534,16 @@ export function renderAdminHTML() {
           (d.changed || []).forEach(t => pendingRealtimeTabs.add(t));
           if (realtimeRefreshTimer) clearTimeout(realtimeRefreshTimer);
           realtimeRefreshTimer = setTimeout(flushRealtimeUpdates, 150);
+        } catch {}
+      });
+
+      es.addEventListener('utm_offline', (ev) => {
+        setRealtimeBadge('offline');
+        try {
+          const d = JSON.parse(ev.data || '{}');
+          if (d.syncedAt) {
+            document.getElementById('myt-clock').textContent = 'Last Sync: ' + d.syncedAt + ' • Cloudflare Edge Cache';
+          }
         } catch {}
       });
 

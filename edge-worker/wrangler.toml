@@ -1,0 +1,11 @@
+name = "marketing-mij-edge"
+main = "src/index.js"
+compatibility_date = "2025-12-01"
+
+[[kv_namespaces]]
+binding = "MARKETING_CACHE"
+id = "b4bd5849bbd54b0ea4abb9c3b5192069"
+
+[[routes]]
+pattern = "marketing-mij.chainasiaconnect.co.id/*"
+zone_id = "5b76ba16a3509fd4a57bb445225f796a"

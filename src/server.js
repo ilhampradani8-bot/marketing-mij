@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,6 +41,7 @@ const BUFFER_MAIN_SOCIAL_TOKEN = process.env.BUFFER_MAIN_SOCIAL_TOKEN || '';
 const BUFFER_GBP_TOKEN = process.env.BUFFER_GBP_TOKEN || '';
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const EDGE_SYNC_SECRET = process.env.EDGE_SYNC_SECRET || '';
 
 function getBufferTokenForRole(role) {
   const cfg = CHANNELS[role];
@@ -125,6 +127,7 @@ function broadcastDataChangesIfAny() {
     lastFingerprints = next;
 
     if (changed.length > 0) {
+      scheduleEdgeSync();
       const payload = `event: change\ndata: ${JSON.stringify({ changed, mytNow: getMYTParts().isoMYT })}\n\n`;
       for (const client of sseClients) {
         try {
@@ -135,6 +138,74 @@ function broadcastDataChangesIfAny() {
       }
     }
   } catch {}
+}
+
+let edgeSyncTimer = null;
+function scheduleEdgeSync() {
+  if (!EDGE_SYNC_SECRET) return;
+  if (edgeSyncTimer) clearTimeout(edgeSyncTimer);
+  edgeSyncTimer = setTimeout(() => {
+    pushSnapshotToEdgeWorker().catch(() => {});
+  }, 2000);
+}
+
+async function pushSnapshotToEdgeWorker() {
+  if (!EDGE_SYNC_SECRET || !PUBLIC_BASE_URL) return;
+  const myt = getMYTParts();
+  const projects = db.prepare('SELECT * FROM projects ORDER BY id DESC').all();
+  const contents = db.prepare('SELECT * FROM media_contents ORDER BY id DESC').all();
+  const calItems = db
+    .prepare('SELECT id, account_role, status, scheduled_for, published_at, buffer_post_id, topic_tag, posts_json, created_at FROM queue ORDER BY id DESC LIMIT 120')
+    .all();
+  const videoIdeas = videoDb
+    .prepare("SELECT *, datetime(created_at, '+8 hours') AS created_myt FROM video_ideas ORDER BY id DESC LIMIT 50")
+    .all();
+  const videoJobs = videoDb
+    .prepare("SELECT *, datetime(created_at, '+8 hours') AS created_myt, datetime(updated_at, '+8 hours') AS updated_myt FROM video_jobs ORDER BY id DESC LIMIT 50")
+    .all();
+  const rawLogs = db.prepare('SELECT * FROM audit_logs ORDER BY id DESC LIMIT 60').all();
+  const logs = rawLogs.map((r) => ({
+    ...r,
+    time_myt: getMYTParts(new Date(r.created_at.endsWith('Z') ? r.created_at : r.created_at + 'Z')).isoMYT,
+  }));
+
+  const payload = JSON.stringify({
+    ui_html: renderAdminHTML(),
+    snapshot: {
+      syncedAt: myt.isoMYT,
+      status: {
+        ok: true,
+        mytNow: myt.isoMYT,
+        offlineMode: true,
+        channels: CHANNELS,
+      },
+      projects,
+      contents,
+      calendar: { items: calItems, offlineMode: true },
+      analytics: { accounts: {}, byDay: [], offlineMode: true, syncedAt: myt.isoMYT },
+      video_ideas: videoIdeas,
+      video_jobs: videoJobs,
+      logs,
+    },
+  });
+
+  await new Promise((resolve) => {
+    const p = execFile(
+      'curl',
+      [
+        '-4', '-sS', '--max-time', '12',
+        '-X', 'POST',
+        '-H', 'Content-Type: application/json',
+        '-H', `X-Edge-Sync-Secret: ${EDGE_SYNC_SECRET}`,
+        '--data-binary', '@-',
+        `${PUBLIC_BASE_URL}/edge/sync`,
+      ],
+      { maxBuffer: 2 * 1024 * 1024 },
+      () => resolve()
+    );
+    p.stdin?.write(payload);
+    p.stdin?.end();
+  });
 }
 
 function addAuditLog(level, action, accountRole = '', detail = '') {
@@ -1369,6 +1440,8 @@ server.listen(PORT, '127.0.0.1', () => {
   setTimeout(daemonLoop, 4000);
   setInterval(daemonLoop, 60 * 1000);
   setInterval(broadcastDataChangesIfAny, 2000);
+  setTimeout(() => pushSnapshotToEdgeWorker().catch(() => {}), 8000);
+  setInterval(() => pushSnapshotToEdgeWorker().catch(() => {}), 5 * 60 * 1000);
   setInterval(() => {
     for (const client of sseClients) {
       try {

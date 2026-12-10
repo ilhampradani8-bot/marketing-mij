@@ -91,16 +91,19 @@ async function publishChannelWithNextDayFallback({ channelCfg, posts, mediaUrl, 
   }
 }
 
-async function publishYouTubeWithNextDayFallback({ posts, mediaUrl, videoTitle }) {
-  const yt = await publishChannelWithNextDayFallback({
-    channelCfg: CHANNELS.yt_main,
-    posts,
-    mediaUrl,
-    videoTitle,
-  });
+async function publishYouTubeWithNextDayFallback({ posts, mediaUrl, videoTitle, skipTikTok = false }) {
+  let yt = { status: 'READY', postRes: { id: '' } };
+  if (CHANNELS.yt_main?.enabled) {
+    yt = await publishChannelWithNextDayFallback({
+      channelCfg: CHANNELS.yt_main,
+      posts,
+      mediaUrl,
+      videoTitle,
+    });
+  }
   let ttId = '';
   let ttStatus = CHANNELS.tt_main?.enabled ? 'PENDING' : 'PAUSED';
-  if (CHANNELS.tt_main?.enabled) {
+  if (!skipTikTok && CHANNELS.tt_main?.enabled) {
     try {
       const tt = await publishChannelWithNextDayFallback({
         channelCfg: CHANNELS.tt_main,
@@ -126,8 +129,8 @@ function minutesSinceLastJob() {
 }
 
 async function retryPendingYouTubePush() {
-  if (!BUFFER_GBP_TOKEN || !CHANNELS.yt_main?.enabled) return null;
-  const pendingJob = videoDb.prepare(`SELECT * FROM video_jobs WHERE status = 'PUBLISH_FAILED' ORDER BY id ASC LIMIT 1`).get();
+  if (!BUFFER_GBP_TOKEN || (!CHANNELS.yt_main?.enabled && !CHANNELS.tt_main?.enabled)) return null;
+  const pendingJob = videoDb.prepare(`SELECT * FROM video_jobs WHERE status IN ('PUBLISH_FAILED', 'READY') ORDER BY id ASC LIMIT 1`).get();
   if (!pendingJob || !pendingJob.video_url) return null;
 
   const { dateStr } = getMYTParts();
@@ -142,17 +145,20 @@ async function retryPendingYouTubePush() {
   }
 
   try {
-    const { status, ytResult } = await publishYouTubeWithNextDayFallback({
+    const { status, ytResult, ttId, ttStatus } = await publishYouTubeWithNextDayFallback({
       posts: [pendingJob.caption_text || pendingJob.caption_title],
       mediaUrl: pendingJob.video_url,
       videoTitle: pendingJob.caption_title,
+      skipTikTok: Boolean(pendingJob.tiktok_post_id),
     });
-    videoDb.prepare(`UPDATE video_jobs SET status = ?, youtube_post_id = ?, error_message = '', updated_at = datetime('now') WHERE id = ?`).run(
+    videoDb.prepare(`UPDATE video_jobs SET status = ?, youtube_post_id = ?, tiktok_post_id = ?, tiktok_status = ?, error_message = '', updated_at = datetime('now') WHERE id = ?`).run(
       status,
       ytResult.id || '',
+      ttId || pendingJob.tiktok_post_id || '',
+      ttStatus || pendingJob.tiktok_status || 'PAUSED',
       pendingJob.id
     );
-    return { retried: true, status, jobId: pendingJob.job_id, youtube: ytResult };
+    return { retried: true, status, jobId: pendingJob.job_id, youtube: ytResult, ttId };
   } catch (err) {
     videoDb.prepare(`UPDATE video_jobs SET error_message = ?, updated_at = datetime('now') WHERE id = ?`).run(
       String(err.message || err).slice(0, 300),
@@ -248,7 +254,7 @@ export async function runOneVideoCycle({ autoPublishYouTube = true, force = fals
       videoDb.prepare(`UPDATE video_ideas SET status = 'RENDERED' WHERE id = ?`).run(idea.id);
 
       let ytResult = null;
-      if (autoPublishYouTube && BUFFER_GBP_TOKEN && CHANNELS.yt_main?.enabled) {
+      if (autoPublishYouTube && BUFFER_GBP_TOKEN && (CHANNELS.yt_main?.enabled || CHANNELS.tt_main?.enabled)) {
         try {
           const pub = await publishYouTubeWithNextDayFallback({
             posts: [captionFull || captionTitle],

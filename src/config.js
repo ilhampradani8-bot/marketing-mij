@@ -107,7 +107,7 @@ export const CHANNELS = {
     maxPerDay: 3,
     allowMedia: true,
     requireMedia: true,
-    enabled: false, // Tahan dulu sampai kualitas video TikTok disetujui user
+    enabled: true,
   },
   tt_main: {
     role: 'tt_main',

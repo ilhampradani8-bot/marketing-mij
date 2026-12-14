@@ -7,78 +7,121 @@ import { generateVideoCaption } from './storyPlanner.js';
 import { getStyle, listStyles, pickBestStyleForTopic } from './styles.js';
 
 const execFileAsync = promisify(execFile);
-const MPT_DIR = '/root/MoneyPrinterTurbo';
-const MPT_PYTHON = path.join(MPT_DIR, '.venv', 'bin', 'python');
+const B9_PYTHON = '/root/marketing-mij/manim_demo/.venv/bin/python';
+const B9_ENGINE = '/root/marketing-mij/src/video/b9_engine.py';
+const EDGE_TTS = '/root/MoneyPrinterTurbo/.venv/bin/edge-tts';
 
 export { listStyles, getStyle, pickBestStyleForTopic };
 
-const DEFAULT_B2B_TERMS = [
-  'business meeting',
-  'typing laptop',
-  'using smartphone',
-  'office team',
-  'coffee shop',
-  'online shopping',
-  'entrepreneur working',
+const VALID_TEMPLATES = [
+  'hook_manual',
+  'leak_money',
+  'tangled_data',
+  'marketing_funnel',
+  'three_pillars',
+  'growth_chart',
+  'cta_brand',
 ];
 
-async function generateLiteralStockTerms({ topic, geminiApiKey }) {
-  if (!geminiApiKey) return DEFAULT_B2B_TERMS.join(', ');
-  try {
-    const res = await callGeminiWithRotation({
-      apiKey: geminiApiKey,
-      prompt: `Given this business video topic: "${topic}"
-Return 12 diverse, literal 2-word stock video search terms (for Pixabay) showing varied scenes of business owners, founders, offices, cafes, laptops, smartphones, and happy customers.
-STRICT RULES:
-- Use ONLY literal visual scenes that exist in stock libraries (examples: "typing laptop", "business meeting", "using smartphone", "coffee shop", "office team", "online shopping", "handshake office", "retail store", "barista serving", "founder smiling", "mobile payment", "modern office").
-- NEVER use abstract tech words like "SEO", "CTA", "broken links", "digital experience", "conversion", "automation".
-Return exact JSON: {"terms": ["term 1", "term 2", ...]}`,
-      json: true,
-      temperature: 0.5,
-    });
-    const list = Array.isArray(res?.terms)
-      ? res.terms.map((t) => String(t).replace(/[,;\n]/g, ' ').trim()).filter(Boolean).slice(0, 12)
-      : [];
-    if (list.length >= 4) return list.join(', ');
-  } catch {}
-  return DEFAULT_B2B_TERMS.join(', ');
+function pickEnergeticVoice(language = 'en', voiceGender = 'female') {
+  if (language === 'id') {
+    return voiceGender === 'male'
+      ? { voice: 'id-ID-ArdiNeural', rate: '+2%', pitch: '+0Hz' }
+      : { voice: 'en-US-AvaMultilingualNeural', rate: '+2%', pitch: '+0Hz' };
+  }
+  if (language === 'ms') {
+    return voiceGender === 'male'
+      ? { voice: 'ms-MY-OsmanNeural', rate: '+2%', pitch: '+0Hz' }
+      : { voice: 'en-US-EmmaMultilingualNeural', rate: '+2%', pitch: '+0Hz' };
+  }
+  return voiceGender === 'male'
+    ? { voice: 'en-US-AndrewMultilingualNeural', rate: '+2%', pitch: '+0Hz' }
+    : { voice: 'en-US-AvaMultilingualNeural', rate: '+2%', pitch: '+0Hz' };
 }
 
-function pickDynamicPacing(topic = '', language = 'en', voiceGender = 'female') {
-  if (language === 'id') return { voiceName: 'id-ID-GadisNeural-Female', voiceRate: '1.08', clipDur: '3' };
-  if (language === 'ms') return { voiceName: 'ms-MY-YasminNeural-Female', voiceRate: '1.08', clipDur: '3' };
-
-  const low = String(topic || '').toLowerCase();
-  const isCalm = /\b(security|backup|protect|freedom|sleep|peace|calm|trust|subtle)\b/.test(low);
-  const energeticVoices = ['en-US-AriaNeural-Female', 'en-US-AndrewMultilingualNeural-Male'];
-  const calmVoices = ['en-US-EmmaMultilingualNeural-Female', 'en-US-BrianMultilingualNeural-Male'];
-  const hash = [...low].reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-
-  if (isCalm) {
-    return {
-      voiceName: calmVoices[hash % calmVoices.length],
-      voiceRate: '1.06',
-      clipDur: '3',
-    };
-  }
-  return {
-    voiceName: energeticVoices[hash % energeticVoices.length],
-    voiceRate: '1.15',
-    clipDur: '2',
+async function planWhiteboardStory({ topic, language = 'en', geminiApiKey = '' }) {
+  const fallback = {
+    narration:
+      language === 'id'
+        ? `Masih kelola ${topic} secara manual? Hati-hati, waktu tim habis dan peluang bisnis bocor setiap hari. Saatnya beralih ke sistem otomatis yang rapi dan cepat bersama MIJ Digital.`
+        : `Still handling ${topic} manually? Every slow reply and scattered spreadsheet leaks real revenue every single day. Switch to a fast, automated custom business system with MIJ Digital.`,
+    scenes: [
+      { template: 'hook_manual', keyword: 'Manual?', weight: 1.0 },
+      { template: 'leak_money', keyword: 'Leaking!', weight: 1.1 },
+      { template: 'three_pillars', keyword: 'System', weight: 1.1 },
+      { template: 'growth_chart', keyword: 'Automated', weight: 1.1 },
+      { template: 'cta_brand', keyword: 'MIJ', weight: 0.9 },
+    ],
   };
+
+  if (!geminiApiKey) return fallback;
+
+  try {
+    const langLabel = language === 'id' ? 'Indonesian' : language === 'ms' ? 'Malay' : 'English';
+    const res = await callGeminiWithRotation({
+      apiKey: geminiApiKey,
+      prompt: `Create a high-energy, punchy 25-32 second spoken whiteboard video script in ${langLabel} about: "${topic}".
+Tone: energetic, engaging creator sharing practical business & marketing insights (never sound like a pushy ad), with a strong 3-second hook and a casual closing mentioning mijdigital.my.
+Also compose 5 UNIQUE visual scenes using custom whiteboard "elements" (stickman, diagram, icon, arrow, box, chart_up) so EVERY video has fresh, never-repeated visuals!
+Available stickman moods: stressed, happy, scratch, neutral, walk_away, wave, think, point_right, cheer.
+Available diagrams (use {"type": "diagram", "name": "...", "x": 0.60, "y": 0.54, "scale": 1.1, "color": "red"}):
+- network_web (radial reach / network / distribution / virality)
+- funnel_flow (conversion funnel / leads to sales)
+- leak_hole (leaking money / wasted budget / missed leads)
+- compare_bars (before vs after / ROI / growth)
+- timeline_steps (3-step process / workflow / roadmap)
+Available Lucide icons (pick ones that match the sentence!): megaphone, shopping-cart, calendar-check, clock-alert, mail, smartphone, laptop, server, database, shield-check, trending-up, trending-down, target, rocket, users, credit-card, file-text, search, settings, zap, award, lightbulb, lock, filter, dollar-sign, building-2, globe, bot, bar-chart-2, check-circle, message-circle-warning, folder-x, workflow, layout-dashboard.
+Each scene MUST have a concise 2-word "keyword" (max 20 chars) and 2 to 4 elements with normalized x,y in 0.18..0.82.
+Return exact JSON:
+{
+  "narration": "spoken text only, no stage directions, no emojis",
+  "scenes": [
+    {
+      "keyword": "Manual Chaos",
+      "weight": 1.0,
+      "elements": [
+        {"type": "stickman", "mood": "stressed", "x": 0.28, "y": 0.62, "scale": 1.25},
+        {"type": "icon", "name": "message-circle-warning", "x": 0.62, "y": 0.45, "scale": 4.8, "color": "red"},
+        {"type": "icon", "name": "smartphone", "x": 0.76, "y": 0.62, "scale": 4.4, "color": "ink"}
+      ]
+    }
+  ]
+}`,
+      json: true,
+      temperature: 0.7,
+    });
+
+    const narration = String(res?.narration || '').trim();
+    const scenes = Array.isArray(res?.scenes)
+      ? res.scenes
+          .filter((s) => Array.isArray(s?.elements) && s.elements.length > 0 || VALID_TEMPLATES.includes(s?.template))
+          .map((s) => ({
+            template: VALID_TEMPLATES.includes(s?.template) ? s.template : 'growth_chart',
+            keyword: String(s.keyword || 'Custom System').trim().split(/\s+/).slice(0, 2).join(' ').slice(0, 22),
+            weight: Number(s.weight) > 0 ? Number(s.weight) : 1.0,
+            elements: Array.isArray(s?.elements) ? s.elements : undefined,
+          }))
+          .slice(0, 7)
+      : [];
+
+    if (narration.length >= 40 && scenes.length >= 3) {
+      return { narration, scenes };
+    }
+  } catch {}
+  return fallback;
 }
 
 /**
- * Mesin Utama Video: MoneyPrinterTurbo (Groq + Pixabay HD + Edge-TTS + word_by_word pop_spring)
+ * Mesin Utama Video: B9 Whiteboard Stickman Engine + Edge-TTS Energetic Voice
  * + Optimasi web streaming (+faststart) ke /root/marketing-mij/data/media/<jobId>.mp4.
  */
 export async function generateAutoVideo({
   topic,
-  styleId = 'moneyprinter-pixabay',
+  styleId = 'b9-whiteboard-stickman',
   language = 'en',
   voiceGender = 'female',
   aspect = 'vertical',
-  fps = 24,
+  fps = 30,
   brand = 'MIJ Digital',
   geminiApiKey = '',
   mediaDir,
@@ -93,82 +136,44 @@ export async function generateAutoVideo({
 
   const mp4Key = `${jobId}.mp4`;
   const outputMp4Path = path.join(mediaDir, mp4Key);
-  const metaPath = path.join(workDir, 'mpt_result.json');
+  const planPath = path.join(workDir, 'b9_plan.json');
+  const audioPath = path.join(workDir, 'voiceover.mp3');
 
-  let mptData = null;
-  if (fs.existsSync(metaPath)) {
+  let planData = null;
+  if (fs.existsSync(planPath)) {
     try {
-      mptData = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      planData = JSON.parse(fs.readFileSync(planPath, 'utf8'));
     } catch {}
   }
 
-  // Checkpoint 1: Render via MoneyPrinterTurbo CLI jika .mp4 belum ada
-  if (!fs.existsSync(outputMp4Path) || fs.statSync(outputMp4Path).size < 100000) {
-    const mptAspect = aspect === 'horizontal' ? '16:9' : '9:16';
-    const { voiceName, voiceRate, clipDur } = pickDynamicPacing(topic, language, voiceGender);
-
-    const b2bScriptPrompt =
-      'Write a high-energy, punchy 25-35 second spoken video script for business owners, founders, and growing companies. ' +
-      'Tone: energetic, confident, upbeat, and like an authentic founder sharing free insights (NEVER sound like an ad, sales pitch, or commercial!), designed for organic reach, saves, and shares. ' +
-      'Structure: (1) bold, fast 3-second hook that sparks instant curiosity, ' +
-      '(2) crisp, actionable insight business owners love, (3) real example of how modern digital systems multiply speed & growth, ' +
-      '(4) ultra-casual content-creator closing (e.g. "Save this for your next upgrade, or check out mijdigital.my for more." — NEVER say "buy now", "hit now", or pushy sales lines!). Use natural spoken English, short punchy sentences, concrete everyday business scenes (smiling founder on laptop, modern cafe, office collaboration, mobile payment), zero emojis.';
-
-    const videoTermsStr = await generateLiteralStockTerms({ topic, geminiApiKey });
-
-    const { stdout } = await execFileAsync(
-      MPT_PYTHON,
-      [
-        'cli.py',
-        '--video-subject', topic,
-        '--video-terms', videoTermsStr,
-        '--video-language', language === 'ms' ? 'ms' : language === 'id' ? 'id' : 'en',
-        '--video-source', 'pixabay',
-        '--video-aspect', mptAspect,
-        '--match-materials-to-script',
-        '--video-script-prompt', b2bScriptPrompt,
-        '--voice-name', voiceName,
-        '--voice-rate', voiceRate,
-        '--bgm-type', 'random',
-        '--subtitle-enabled',
-        '--subtitle-display-mode', 'word_by_word',
-        '--subtitle-animation', 'pop_spring',
-        '--video-transition-mode', 'fade-in',
-        '--video-clip-duration', clipDur,
-      ],
-      { cwd: MPT_DIR, maxBuffer: 20 * 1024 * 1024 }
-    );
-
-    const jsonLine = stdout
-      .split(/\r?\n/)
-      .reverse()
-      .find((line) => line.trim().startsWith('{') && line.includes('"task_id"'));
-    if (!jsonLine) {
-      throw new Error('Output JSON dari MoneyPrinterTurbo tidak ditemukan.');
-    }
-    mptData = JSON.parse(jsonLine);
-    fs.writeFileSync(metaPath, JSON.stringify(mptData, null, 2), 'utf8');
-
-    const rawFinalMp4 = mptData?.result?.videos?.[0];
-    if (!rawFinalMp4 || !fs.existsSync(rawFinalMp4)) {
-      throw new Error('File final-1.mp4 dari MoneyPrinterTurbo tidak ditemukan.');
+  if (!fs.existsSync(outputMp4Path) || fs.statSync(outputMp4Path).size < 50000) {
+    if (!planData) {
+      planData = await planWhiteboardStory({ topic, language, geminiApiKey });
+      fs.writeFileSync(planPath, JSON.stringify(planData, null, 2), 'utf8');
     }
 
-    // Optimasi streaming cepat (+faststart, maxrate 1600k)
+    const { voice, rate, pitch } = pickEnergeticVoice(language, voiceGender);
+    if (!fs.existsSync(audioPath) || fs.statSync(audioPath).size < 5000) {
+      await execFileAsync(
+        EDGE_TTS,
+        ['--voice', voice, '--rate', rate, '--pitch', pitch, '--text', planData.narration, '--write-media', audioPath],
+        { maxBuffer: 5 * 1024 * 1024 }
+      );
+    }
+
+    const b9Aspect = aspect === 'horizontal' ? '16:9' : '9:16';
     await execFileAsync(
-      'ffmpeg',
-      [
-        '-y', '-loglevel', 'error', '-i', rawFinalMp4,
-        '-c:v', 'libx264', '-preset', 'fast', '-crf', '23', '-maxrate', '1600k', '-bufsize', '3200k', '-pix_fmt', 'yuv420p',
-        '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart',
-        outputMp4Path,
-      ],
-      { maxBuffer: 5 * 1024 * 1024 }
+      B9_PYTHON,
+      [B9_ENGINE, '--plan', planPath, '--audio', audioPath, '--out', outputMp4Path, '--aspect', b9Aspect, '--fps', String(fps)],
+      { maxBuffer: 10 * 1024 * 1024 }
     );
+
+    if (!fs.existsSync(outputMp4Path)) {
+      throw new Error('File MP4 gagal dibuat oleh B9 Whiteboard Engine.');
+    }
   }
 
-  // Hitung durasi sebenarnya via ffprobe
-  let durationSec = Number(mptData?.result?.audio_duration || 35);
+  let durationSec = 30;
   try {
     const { stdout: durOut } = await execFileAsync('ffprobe', [
       '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', outputMp4Path,
@@ -177,7 +182,7 @@ export async function generateAutoVideo({
     if (Number.isFinite(parsedDur) && parsedDur > 0) durationSec = parsedDur;
   } catch {}
 
-  const scriptText = String(mptData?.result?.script || topic);
+  const scriptText = String(planData?.narration || topic);
   const titleShort = topic.split('.')[0].trim().slice(0, 90);
 
   // Checkpoint 2: Caption SEO YouTube & TikTok
@@ -207,8 +212,8 @@ export async function generateAutoVideo({
   }
 
   const stat = fs.statSync(outputMp4Path);
-  const width = aspect === 'horizontal' ? 1920 : 1080;
-  const height = aspect === 'horizontal' ? 1080 : 1920;
+  const width = aspect === 'horizontal' ? 1280 : 720;
+  const height = aspect === 'horizontal' ? 720 : 1280;
 
   return {
     ok: true,
@@ -221,7 +226,7 @@ export async function generateAutoVideo({
     width,
     height,
     fps,
-    style: { id: 'moneyprinter-pixabay', name: 'MoneyPrinterTurbo (Pixabay HD)', category: 'Stock Video' },
+    style: { id: 'b9-whiteboard-stickman', name: 'B9 Whiteboard Stickman (Live-Sketch)', category: 'Whiteboard' },
     title: titleShort,
     caption,
     script: { title: titleShort, text: scriptText },

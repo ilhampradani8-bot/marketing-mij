@@ -1079,11 +1079,22 @@ const server = http.createServer(async (req, res) => {
       const todayStartUTC = new Date(Date.parse(`${myt.dateStr}T00:00:00+08:00`)).toISOString();
       const accounts = Object.keys(CHANNELS).map((role) => {
         const cfg = CHANNELS[role];
-        const pub = db
-          .prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'PUBLISHED' AND published_at >= ?")
-          .get(role, todayStartUTC).c;
-        const draft = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'DRAFT'").get(role).c;
-        const appr = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'APPROVED'").get(role).c;
+        let pub = 0;
+        let draft = 0;
+        let appr = 0;
+        if (role === 'yt_main') {
+          pub = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE status = 'PUBLISHED' AND substr(datetime(created_at, '+8 hours'), 1, 10) = ?").get(myt.dateStr).c;
+          appr = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE status IN ('READY', 'SCHEDULED')").get().c;
+        } else if (role === 'tt_main') {
+          pub = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE tiktok_status = 'PUBLISHED' AND substr(datetime(created_at, '+8 hours'), 1, 10) = ?").get(myt.dateStr).c;
+          appr = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE tiktok_status IN ('PENDING', 'SCHEDULED')").get().c;
+        } else {
+          pub = db
+            .prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'PUBLISHED' AND published_at >= ?")
+            .get(role, todayStartUTC).c;
+          draft = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'DRAFT'").get(role).c;
+          appr = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'APPROVED'").get(role).c;
+        }
         const descMap = {
           main: 'Main Threads • Projects & Brand Authority (Mon/Wed/Fri)',
           second: 'Threads #2 • Business & Operations (2x/day)',
@@ -1303,9 +1314,22 @@ const server = http.createServer(async (req, res) => {
 
       const perAccount = Object.keys(CHANNELS).map((role) => {
         const cfg = CHANNELS[role];
-        const pub = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'PUBLISHED'").get(role).c;
-        const app = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status IN ('APPROVED', 'SCHEDULED')").get(role).c;
-        const fail = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'FAILED'").get(role).c;
+        let pub = 0;
+        let app = 0;
+        let fail = 0;
+        if (role === 'yt_main') {
+          pub = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE status = 'PUBLISHED'").get().c;
+          app = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE status IN ('READY', 'SCHEDULED')").get().c;
+          fail = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE status = 'PUBLISH_FAILED'").get().c;
+        } else if (role === 'tt_main') {
+          pub = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE tiktok_status = 'PUBLISHED'").get().c;
+          app = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE tiktok_status IN ('PENDING', 'SCHEDULED')").get().c;
+          fail = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE tiktok_status = 'PUBLISH_FAILED'").get().c;
+        } else {
+          pub = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'PUBLISHED'").get(role).c;
+          app = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status IN ('APPROVED', 'SCHEDULED')").get(role).c;
+          fail = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'FAILED'").get(role).c;
+        }
         const buf = bufMap.get(cfg.channelId);
         return {
           role,
@@ -1320,6 +1344,9 @@ const server = http.createServer(async (req, res) => {
       const rows = db
         .prepare("SELECT status, COALESCE(published_at, scheduled_for, created_at) AS ts FROM queue WHERE COALESCE(published_at, scheduled_for, created_at) >= ?")
         .all(monthStartUTC);
+      const vRows = videoDb
+        .prepare("SELECT status, tiktok_status, created_at AS ts FROM video_jobs WHERE created_at >= ?")
+        .all(monthStartUTC);
       const byDayMap = {};
       for (const r of rows) {
         const d = new Date(r.ts.endsWith('Z') || r.ts.includes('+') ? r.ts : r.ts + 'Z');
@@ -1330,6 +1357,17 @@ const server = http.createServer(async (req, res) => {
         if (r.status === 'PUBLISHED') byDayMap[myt.dateStr].published++;
         else if (r.status === 'FAILED') byDayMap[myt.dateStr].failed++;
         else if (r.status === 'APPROVED' || r.status === 'SCHEDULED') byDayMap[myt.dateStr].scheduled++;
+      }
+      for (const vr of vRows) {
+        const d = new Date(vr.ts.endsWith('Z') || vr.ts.includes('+') ? vr.ts : vr.ts + 'Z');
+        if (Number.isNaN(d.getTime())) continue;
+        const myt = getMYTParts(d);
+        if (!myt.dateStr.startsWith(month)) continue;
+        if (!byDayMap[myt.dateStr]) byDayMap[myt.dateStr] = { date: myt.dateStr, published: 0, scheduled: 0, failed: 0 };
+        if (vr.status === 'PUBLISHED') byDayMap[myt.dateStr].published++;
+        else if (vr.status === 'PUBLISH_FAILED') byDayMap[myt.dateStr].failed++;
+        if (vr.tiktok_status === 'PUBLISHED') byDayMap[myt.dateStr].published++;
+        else if (vr.tiktok_status === 'PUBLISH_FAILED') byDayMap[myt.dateStr].failed++;
       }
       const byDay = Object.values(byDayMap).sort((a, b) => a.date.localeCompare(b.date));
 

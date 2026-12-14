@@ -9,11 +9,12 @@ import { videoDb } from './videoDb.js';
  * Sepenuhnya terpisah dari daily_plans Threads/FB/X agar tidak saling mengganggu.
  */
 const VIDEO_PILLAR_TOPICS = [
-  { pillar: 'growth_wins', style: 'moneyprinter-pixabay', focus: 'How Smart Local Businesses Double Repeat Orders & Look 10x Bigger Online (Inspiring Growth & Wins)', seeds: ['grow small business online', 'increase repeat customers', 'modern business website tips'] },
-  { pillar: 'founder_freedom', style: 'moneyprinter-pixabay', focus: 'Automated Booking & Self-Running Systems That Free Up Founders Time (Freedom & Lifestyle)', seeds: ['online booking system small business', 'automate small business workflow', 'save time business owner'] },
-  { pillar: 'trust_tips', style: 'moneyprinter-pixabay', focus: '3 Quiet Website & Brand Upgrades That Win High-Value Clients Instantly (Actionable Pro Tips)', seeds: ['business website trust signals', 'professional business website', 'win more clients online'] },
-  { pillar: 'mobile_experience', style: 'moneyprinter-pixabay', focus: 'Seamless Mobile Storefront & Instant Checkout Customers Love Using (Smooth Customer Experience)', seeds: ['mobile friendly business website', 'fast mobile checkout', 'whatsapp order website'] },
-  { pillar: 'smart_security', style: 'moneyprinter-pixabay', focus: 'Simple Ways Smart Companies Protect Customer Data & Stay Reliable 24/7 (Reliability & Peace of Mind)', seeds: ['small business website security', 'protect customer data online', 'reliable business website'] },
+  { pillar: 'personal_branding', style: 'b9-whiteboard-stickman', focus: 'Personal Branding & Digital Authority: Kenapa profesional (dokter, konsultan, agen, founder) kalah tender jika namanya tidak muncul rapi di Google & website sendiri', seeds: ['personal branding website', 'build authority online', 'consultant website portfolio'] },
+  { pillar: 'marketing_funnel', style: 'b9-whiteboard-stickman', focus: 'Marketing & Conversion Psychology: Kenapa iklan & konten ramai tapi closing sepi, aturan 5 detik landing page, dan cara ubah pengunjung jadi leads', seeds: ['landing page conversion tips', 'why ads dont convert', 'digital marketing funnel'] },
+  { pillar: 'business_automation', style: 'b9-whiteboard-stickman', focus: 'Business Systems & Automation: Mengubah kerja manual WhatsApp & Excel menjadi sistem booking, CRM, dan invoice otomatis 24/7', seeds: ['automate small business workflow', 'online booking system', 'crm business automation'] },
+  { pillar: 'myth_busting', style: 'b9-whiteboard-stickman', focus: 'Myth-Busting Bisnis Digital: Mitos cukup pakai media sosial tanpa website, jebakan perang harga, dan kenapa web template lambat membakar budget iklan', seeds: ['website vs social media business', 'slow website loses customers', 'custom website vs template'] },
+  { pillar: 'roi_and_case_study', style: 'b9-whiteboard-stickman', focus: 'Studi Kasus & ROI Sistem: Perbandingan biaya kerja manual vs sistem digital, cara bisnis lokal tampil sekelas korporat, dan strategi repeat order', seeds: ['business system roi', 'increase repeat customers', 'corporate website credibility'] },
+  { pillar: 'local_seo_growth', style: 'b9-whiteboard-stickman', focus: 'SEO Lokal & Organic Traffic: Cara mendatangkan klien gratis setiap hari dari Google Search tanpa terus-terusan bakar uang iklan', seeds: ['local seo small business', 'rank business on google', 'organic leads website'] },
 ];
 
 function tokenizeTitle(str) {
@@ -89,9 +90,10 @@ Style Video yang tersedia: ${styleChoices}
 Aturan Wajib:
 1. Bahasa: ${langText}.
 2. Gaya **VARIATIF & POSITIF / SOFT-HOOK B2B** (JANGAN selalu bertema sedih/masalah terus! Variasikan antara: tips praktis yang bikin penasaran, cerita pertumbuhan omzet, kebebasan waktu founder, dan solusi cerdas). Buat pemilik usaha/founder langsung tertarik menyimpan & membagikan videonya.
-3. \`laymanAnalogy\` harus menggambarkan situasi positif/nyata di kantor, kafe, toko modern, atau bisnis yang mudah divisualisasikan dengan stok video nyata (founder tersenyum di laptop, rapat tim kolaboratif, pelanggan bayar pakai HP, toko ramai).
-4. Gunakan \`styleId\`: \`"moneyprinter-pixabay"\` (mesin utama MoneyPrinterTurbo + Pixabay HD).
-4. Kembalikan JSON persis:
+3. \`laymanAnalogy\` harus menggambarkan situasi bisnis/marketing yang mudah divisualisasikan dengan animasi whiteboard stickman & diagram sederhana.
+4. Gunakan \`styleId\`: \`"b9-whiteboard-stickman"\`.
+5. Jangan terpaku kaku pada satu topik sempit — eksplorasi bebas lintas Personal Branding, Website, Marketing Funnel, Studi Kasus, Mitos Bisnis, dan Sistem Otomatis sesuai tren yang sedang naik.
+6. Kembalikan JSON persis:
 {
   "ideas": [
     {
@@ -99,7 +101,7 @@ Aturan Wajib:
       "hookAngle": "Hook 3 detik pertama yang bikin penasaran",
       "laymanAnalogy": "Analogi benda/situasi sehari-hari yang dipakai",
       "seoKeyword": "1 kata kunci SEO utama dari daftar di atas",
-      "styleId": "moneyprinter-pixabay"
+      "styleId": "b9-whiteboard-stickman"
     }
   ]
 }`;
@@ -129,7 +131,7 @@ Aturan Wajib:
       String(item.hookAngle || '').trim(),
       String(item.laymanAnalogy || '').trim(),
       String(item.seoKeyword || seo.suggestions?.[0] || '').trim(),
-      String(item.styleId || 'moneyprinter-pixabay').trim(),
+      String(item.styleId || 'b9-whiteboard-stickman').trim(),
       language
     );
     saved.push({
@@ -138,7 +140,7 @@ Aturan Wajib:
       hook_angle: String(item.hookAngle || '').trim(),
       layman_analogy: String(item.laymanAnalogy || '').trim(),
       seo_keyword: String(item.seoKeyword || '').trim(),
-      style_id: String(item.styleId || 'moneyprinter-pixabay').trim(),
+      style_id: String(item.styleId || 'b9-whiteboard-stickman').trim(),
       status: 'NEW',
     });
   }

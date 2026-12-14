@@ -4,6 +4,7 @@ import { CHANNELS, getMYTParts } from '../config.js';
 import { MEDIA_DIR } from '../db.js';
 import { generateAutoVideo } from './index.js';
 import { generateOrganicVideoIdeas } from './ideaEngine.js';
+import { generateLongWhiteboardVideo } from '../long_video/longVideoEngine.js';
 import { initVideoDB, videoDb } from './videoDb.js';
 
 function loadEnv(envPath = '/root/marketing-mij/.env') {
@@ -50,6 +51,23 @@ function countTodayJobsMYT() {
     `)
     .get(dateStr);
   return Number(row?.cnt || 0);
+}
+
+function shouldRunLongVideoToday(todayCount) {
+  if (todayCount !== 2) return false; // Slot ke-3 (20:00 MYT) -> 2 Shorts + 1 Long
+  const lastLong = videoDb
+    .prepare(`
+      SELECT substr(datetime(created_at, '+8 hours'), 1, 10) AS d
+      FROM video_jobs
+      WHERE style_id = 'b9-whiteboard-long'
+        AND status IN ('PUBLISHED','SCHEDULED','PUBLISH_FAILED')
+      ORDER BY id DESC LIMIT 1
+    `)
+    .get();
+  if (!lastLong?.d) return true;
+  const { dateStr } = getMYTParts();
+  const diffDays = Math.floor((Date.parse(dateStr) - Date.parse(lastLong.d)) / 86400000);
+  return diffDays >= 2;
 }
 
 async function publishChannelWithNextDayFallback({ channelCfg, posts, mediaUrl, videoTitle }) {
@@ -180,12 +198,61 @@ export async function runOneVideoCycle({ autoPublishYouTube = true, force = fals
     }
 
     const { dateStr, minutesOfDay } = getMYTParts();
+    const todayCount = countTodayJobsMYT();
     if (!force) {
-      const todayCount = countTodayJobsMYT();
       if (todayCount >= MAX_VIDEOS_PER_DAY) return { skipped: 'daily_quota_reached' };
       const nextSlot = DAILY_SLOTS_MINUTES[todayCount] ?? (20 * 60);
       if (minutesOfDay < nextSlot || minutesOfDay > 22 * 60) return { skipped: 'waiting_for_slot', nextSlot };
       if (minutesSinceLastJob() < MIN_GAP_MINUTES) return { skipped: 'cooldown_active' };
+    }
+
+    // Cek apakah slot ke-3 hari ini giliran Video Panjang (2 hari sekali: 2 Shorts + 1 Long)
+    if (shouldRunLongVideoToday(todayCount)) {
+      const longRes = await generateLongWhiteboardVideo({
+        pillar: 'auto',
+        language: 'en',
+        geminiApiKey: GEMINI_API_KEY,
+        publishToYouTube: false,
+      });
+      const longCaption = `${longRes.title}\n\nDeep dive into business strategy & automated systems. Visit https://mijdigital.my`;
+      const longKey = `${longRes.jobId}.mp4`;
+      videoDb.prepare(`
+        INSERT OR REPLACE INTO video_jobs (idea_id, job_id, title, style_id, mp4_key, video_url, watch_url, caption_title, caption_text, hashtags, duration_sec, status)
+        VALUES (NULL, ?, ?, 'b9-whiteboard-long', ?, ?, ?, ?, ?, '[]', ?, 'READY')
+      `).run(
+        longRes.jobId,
+        longRes.title,
+        longKey,
+        longRes.videoUrl,
+        longRes.watchUrl,
+        longRes.title.slice(0, 95),
+        longCaption,
+        longRes.durationSec
+      );
+
+      let ytResult = null;
+      if (autoPublishYouTube && BUFFER_GBP_TOKEN && CHANNELS.yt_main?.enabled) {
+        try {
+          const pub = await publishYouTubeWithNextDayFallback({
+            posts: [longCaption],
+            mediaUrl: longRes.videoUrl,
+            videoTitle: longRes.title.slice(0, 95),
+            skipTikTok: true,
+          });
+          ytResult = pub.ytResult;
+          videoDb.prepare(`UPDATE video_jobs SET status = ?, youtube_post_id = ?, tiktok_status = 'SKIPPED_LONG', error_message = '', updated_at = datetime('now') WHERE job_id = ?`).run(
+            pub.status,
+            ytResult?.id || '',
+            longRes.jobId
+          );
+        } catch (pubErr) {
+          videoDb.prepare(`UPDATE video_jobs SET status = 'PUBLISH_FAILED', error_message = ?, updated_at = datetime('now') WHERE job_id = ?`).run(
+            String(pubErr.message || pubErr).slice(0, 300),
+            longRes.jobId
+          );
+        }
+      }
+      return { ok: true, mode: 'long_video', jobId: longRes.jobId, title: longRes.title, videoUrl: longRes.videoUrl, ytResult };
     }
 
     // 1. Pastikan ada batch ide organik harian MYT (minimal 3 ide baru per hari, anti-duplikat + SEO)

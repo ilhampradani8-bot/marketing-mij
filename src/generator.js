@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { getRealtimeSEOContext } from './seoRealtime.js';
 
 const MAX_SEGMENT_CHARS = 280;
@@ -13,25 +15,67 @@ function cleanTopicTag(tag, fallback) {
   return clean ? clean.slice(0, 40) : fallback;
 }
 
-async function callGeminiRaw(apiKey, prompt) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.7,
-        responseMimeType: 'application/json',
-      },
-    }),
-  });
-  if (!res.ok) {
-    throw new Error(`Gemini HTTP ${res.status}`);
+async function loadImageInlineData(imageUrl) {
+  const clean = String(imageUrl || '').trim();
+  if (!clean) return null;
+  try {
+    const mediaMatch = clean.match(/\/media\/([^/?#]+)$/);
+    if (mediaMatch) {
+      const localPath = path.join('/root/marketing-mij/data/media', mediaMatch[1]);
+      if (fs.existsSync(localPath)) {
+        const ext = path.extname(localPath).toLowerCase();
+        const mimeType = ext === '.png' ? 'image/png' : (ext === '.webp' ? 'image/webp' : 'image/jpeg');
+        return { mimeType, data: fs.readFileSync(localPath).toString('base64') };
+      }
+    }
+    if (/^https?:\/\//i.test(clean)) {
+      const r = await fetch(clean, { signal: AbortSignal.timeout(8000) });
+      if (r.ok) {
+        const ct = r.headers.get('content-type') || 'image/jpeg';
+        const mimeType = ct.split(';')[0].trim();
+        const buf = Buffer.from(await r.arrayBuffer());
+        return { mimeType, data: buf.toString('base64') };
+      }
+    }
+  } catch {}
+  return null;
+}
+
+async function callGeminiRaw(apiKey, prompt, imageInline = null) {
+  const parts = [];
+  if (imageInline?.data) {
+    parts.push({ inlineData: { mimeType: imageInline.mimeType || 'image/jpeg', data: imageInline.data } });
   }
-  const data = await res.json();
-  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  return JSON.parse(rawText);
+  parts.push({ text: prompt });
+
+  const models = ['gemini-2.5-flash', 'gemini-3.5-flash-lite'];
+  let lastErr = null;
+  for (const model of models) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: {
+            temperature: 0.5,
+            responseMimeType: 'application/json',
+          },
+        }),
+      });
+      if (!res.ok) {
+        lastErr = new Error(`Gemini ${model} HTTP ${res.status}`);
+        continue;
+      }
+      const data = await res.json();
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      if (rawText) return JSON.parse(rawText);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('Gemini API failed');
 }
 
 async function callGeminiThread(apiKey, prompt, fallbackTopic) {
@@ -378,52 +422,78 @@ Return exact JSON: {"posts": ["tweet 1", "tweet 2", "tweet 3"]}`;
  * 1 postingan lengkap (120–180 kata Bahasa Melayu korporat Malaysia), poin ✓, akhiran mijdigital.my/?ref=fb.
  */
 export async function generateFacebookPageDraft(topicOrProject, geminiApiKey = '') {
-  const topicText = topicOrProject.name
-    ? `${topicOrProject.name} (${topicOrProject.client_type}) — ${topicOrProject.problem_solved} -> ${topicOrProject.solution_summary}`
-    : `${topicOrProject.title} — ${topicOrProject.theme || topicOrProject.angle || ''}`;
+  const isDbItem = Boolean(topicOrProject.name || topicOrProject.image_url);
+  const titleLabel = topicOrProject.name || topicOrProject.title || 'MIJ Digital';
+  const liveUrl = topicOrProject.live_url || topicOrProject.url || 'https://mijdigital.my/?ref=fb';
+  const imageUrl = topicOrProject.image_url || '';
+
+  const details = [];
+  if (topicOrProject.client_type && topicOrProject.client_type !== '-') details.push(`Client/Type: ${topicOrProject.client_type}`);
+  if (topicOrProject.problem_solved && topicOrProject.problem_solved !== '-') details.push(`Problem: ${topicOrProject.problem_solved}`);
+  if (topicOrProject.solution_summary && topicOrProject.solution_summary !== '-') details.push(`Solution: ${topicOrProject.solution_summary}`);
+  if (topicOrProject.result_metric && topicOrProject.result_metric !== '-') details.push(`Result/Metrics: ${topicOrProject.result_metric}`);
+  if (topicOrProject.theme && topicOrProject.theme !== '-') details.push(`Details: ${topicOrProject.theme}`);
+  if (topicOrProject.angle && topicOrProject.angle !== '-') details.push(`Angle: ${topicOrProject.angle}`);
+  if (Array.isArray(topicOrProject.links) && topicOrProject.links.length > 0) {
+    details.push('Reference Links: ' + topicOrProject.links.map((l) => `${l.label || 'Link'}: ${l.url}`).join('; '));
+  }
+  if (Array.isArray(topicOrProject.media_urls) && topicOrProject.media_urls.length > 0) {
+    details.push(`Attached Media Count: ${topicOrProject.media_urls.length} (${topicOrProject.media_urls.map((m) => m.type || 'file').join(', ')})`);
+  }
+  if (liveUrl) details.push(`Live URL: ${liveUrl}`);
+
+  const topicText = `${titleLabel}${details.length ? ' | ' + details.join(' | ') : ''}`;
+  const imageInline = await loadImageInlineData(imageUrl);
 
   if (geminiApiKey) {
     try {
-      const prompt = `Anda adalah Corporate Copywriter & Brand Strategist rasmi untuk Facebook Page MIJ Digital ENT (mijdigital.my), sebuah agensi pembangunan laman web custom dan sistem perniagaan di Malaysia.
+      const groundingInstruction = isDbItem
+        ? `STRICT CONTENT & IMAGE GROUNDING (MANDATORY):
+- This post is about a SPECIFIC project/content item from our database${imageInline ? ' WITH AN ATTACHED SCREENSHOT/IMAGE' : ''}.
+- ${imageInline ? 'CAREFULLY READ every heading, feature, metric, and URL visible in the attached image.' : 'Use ONLY the provided title, description, metrics, and URL.'}
+- Your caption MUST directly explain and highlight what is shown in the attached image / provided item (e.g., if the image shows an SEO, GEO & AI Audit tool, talk specifically about that tool and its visible checks!).
+- DO NOT invent unrelated generic topics (do NOT talk about "outdated WordPress templates" unless the image/topic is actually about that).
+- Use ${liveUrl} in the CTA.`
+        : `TASK ANGLE:
+- Write an authoritative B2B corporate post based on the planned topic below, ending with CTA to mijdigital.my/?ref=fb or Page WhatsApp.`;
 
-IDENTITI & PERANAN AKAUN:
-- Nama Page: MIJ Digital (Akaun Rasmi Syarikat di Facebook).
-- Sasaran Audiens: Pemilik UKM mapan, pengasas syarikat, pengarah operasi, pemilik klinik, dan agensi hartanah di Malaysia.
-- Posisi: Agensi teknologi profesional yang membina laman web dan sistem perniagaan dari sifar (custom code / mixed-mode AI-assisted development) tanpa menggunakan template WordPress yang berat.
-- Pakej & Spesifikasi:
-  1. Personal Branding Website (RM999) - siap 3–7 hari.
-  2. Corporate Branding Website (RM4,999) - siap 7–14 hari.
-  3. Custom Business System (Harga Custom) - sistem tempahan (booking), CRM, POS, pengurusan klinik, hartanah, atau sewaan.
-  *Semua pakej termasuk Domain & Cloud Hosting percuma tahun pertama, jaminan penyelenggaraan (maintenance) percuma 1 tahun, dan bayaran 50% deposit + 50% selepas siap.
+      const prompt = `You are the official Corporate Copywriter & Brand Strategist for the MIJ Digital ENT Facebook Page (mijdigital.my), a custom web development and business systems agency in Malaysia.
 
-GAYA BAHASA & FORMAT KHUSUS FACEBOOK PAGE:
-- Bahasa Melayu korporat Malaysia yang matang, sopan, meyakinkan, dan berautoriti (campuran istilah teknikal Bahasa Inggeris yang natural seperti custom code, conversion, maintenance, cloud hosting).
-- DILARANG menggunakan bahasa pasar/singkatan chat (seperti yg, dgn, sy, xde, korang). Gunakan "anda", "kami", "perniagaan", "syarikat".
-- Format: 1 postingan penuh yang kemas (bukan utas berasingan), menggunakan perenggan pendek (2–3 baris per pergan) dan poin bertanda (✓) supaya mudah dibaca di aplikasi Facebook.
-- Tanpa hashtag berlebihan (maksimum 2 hashtag profesional di baris paling bawah atau tanpa hashtag langsung).
+ACCOUNT IDENTITY & ROLE:
+- Page Name: MIJ Digital (Official Company Facebook Page).
+- Target Audience: Established SME owners, company founders, operations directors, clinic owners, and property agencies in Malaysia.
 
-BATASAN KETAT (WAJIB PATUH):
-1. JANGAN sesekali menyebut identiti peribadi pemilik (owner) atau latar belakang akademiknya. Fokus 100% pada entiti syarikat MIJ Digital.
-2. JANGAN menjanjikan kalkulator percuma atau alat audit automatik (kerana belum dilancarkan).
-3. Akhiri tulisan dengan ajakan profesional untuk menyemak pakej di mijdigital.my/?ref=fb atau terus klik butang WhatsApp di Page.
+LANGUAGE & FACEBOOK PAGE FORMAT:
+- Write 100% in crisp, authoritative, persuasive Business English (no Malay, no slang, no chat abbreviations).
+- Format: 1 clean, complete single post (not a multi-post thread), using short paragraphs (2-3 lines max) and checkmark bullets (✓) so it is easy to scan on the Facebook mobile app.
+- Maximum 2-3 professional hashtags at the very bottom (or none).
 
-TUGAS ANDA:
-Berdasarkan topik berikut, tulis 1 postingan Facebook Page lengkap (120–180 patah perkataan) dengan struktur:
-- Perenggan Pembuka (Hook Masalah Bisnes)
-- Isi Utama (3 poin ringkas bertanda ✓ tentang penyelesaian custom code MIJ Digital)
-- Penutup (Jaminan pantas + maintenance 1 tahun + ajakan ke mijdigital.my/?ref=fb atau WhatsApp Page).
+STRICT RULES:
+1. NEVER mention the owner's personal identity or academic background. Focus 100% on the MIJ Digital company entity.
+2. NEVER fabricate metrics, client names, or features that are not in the attached image or provided metadata.
+3. End with a clear professional CTA to ${liveUrl} or message via the Page WhatsApp button.
 
-Topik: ${topicText}
+${groundingInstruction}
 
-Pulangkan JSON tepat: {"post": "teks postingan facebook lengkap"}`;
-      const parsed = await callGeminiRaw(geminiApiKey, prompt);
+TASK:
+Write 1 complete Facebook Page post (120-180 words) with this structure:
+- Opening Paragraph (Relevant Hook directly tied to the image/topic)
+- Main Body (3 concise ✓ bullet points highlighting the exact features/checks/benefits shown in the image or topic)
+- Closing (Clear CTA to ${liveUrl} or Page WhatsApp).
+
+Topic / Metadata: ${topicText}
+
+Return STRICT JSON: {"post": "complete English Facebook post text"}`;
+      const parsed = await callGeminiRaw(geminiApiKey, prompt, imageInline);
       if (parsed?.post) return { posts: [String(parsed.post).trim().slice(0, 1950)], topicTag: '' };
-    } catch {}
+    } catch (e) {
+      console.warn('[generateFacebookPageDraft] Gemini error:', e.message);
+    }
   }
 
   return {
     posts: [
-      `Ramai pemilik syarikat, klinik, dan agensi di Malaysia masih kehilangan prospek berkualiti hanya kerana laman web yang lambat atau sistem operasi yang masih manual.\n\nDi MIJ Digital, kami membina laman web dan sistem perniagaan daripada sifar menggunakan custom code tanpa template WordPress yang berat:\n\n✓ Prestasi pantas & stabil di atas cloud hosting (termasuk domain percuma tahun pertama).\n✓ Keselamatan data lebih terjamin untuk tempahan, rekod pelanggan, dan conversion.\n✓ Rekaan profesional mengikut aliran kerja sebenar syarikat anda.\n\nSemua pakej disiapkan pantas dengan jaminan maintenance percuma selama 1 tahun serta bayaran fleksibel 50% deposit dan 50% selepas siap.\n\nSemak pakej penuh kami di mijdigital.my/?ref=fb atau klik butang WhatsApp di Page ini untuk perbincangan lanjut.`,
+      `${titleLabel}\n\nAt MIJ Digital, we engineer practical web solutions and digital tools built for Malaysian businesses:\n\n✓ Direct focus on performance, visibility, and real operational value.\n✓ Clean custom architecture without unnecessary bloat.\n✓ Ready for scale with dedicated technical support.\n\nExplore more at ${liveUrl} or tap the WhatsApp button on this Page to discuss with our team.`,
     ],
     topicTag: '',
   };

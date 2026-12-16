@@ -14,7 +14,19 @@ import { renderAdminHTML } from './ui.js';
 import { getRealtimeSEOContext } from './seoRealtime.js';
 import { generateAutoVideo, listStyles } from './video/index.js';
 import { initVideoDB, videoDb } from './video/videoDb.js';
+import { initFbReelsDB, fbReelsDb } from './fb_reels/fbReelsDb.js';
 import { generateOrganicVideoIdeas } from './video/ideaEngine.js';
+import { initInstagramDB, igDb } from './instagram/igDb.js';
+import { generateInstagramIdeas } from './instagram/igIdeaEngine.js';
+import { generateInstagramPost, publishInstagramJob } from './instagram/index.js';
+import { generateNewsCarouselPost } from './instagram/igNewsCarousel.js';
+import { generateFacebookCardImage } from './fbImageGenerator.js';
+import { initChainAsiaDB, caDb } from './chainasia/caDb.js';
+import {
+  generateChainAsiaPost,
+  generateChainAsiaResearchNews,
+  publishChainAsiaJob,
+} from './chainasia/caEngine.js';
 
 function loadEnvFile(envPath = '/root/marketing-mij/.env') {
   if (!fs.existsSync(envPath)) return;
@@ -33,12 +45,16 @@ function loadEnvFile(envPath = '/root/marketing-mij/.env') {
 loadEnvFile();
 initDB();
 initVideoDB();
+initFbReelsDB();
+initInstagramDB();
+initChainAsiaDB();
 
 const PORT = Number(process.env.PORT || 3060);
 const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || 'https://marketing-mij.chainasiaconnect.co.id').replace(/\/$/, '');
 const BUFFER_API_TOKEN = process.env.BUFFER_API_TOKEN || '';
 const BUFFER_MAIN_SOCIAL_TOKEN = process.env.BUFFER_MAIN_SOCIAL_TOKEN || '';
 const BUFFER_GBP_TOKEN = process.env.BUFFER_GBP_TOKEN || '';
+const BUFFER_IG_TOKEN = process.env.BUFFER_IG_TOKEN || '';
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const EDGE_SYNC_SECRET = process.env.EDGE_SYNC_SECRET || '';
@@ -47,6 +63,7 @@ function getBufferTokenForRole(role) {
   const cfg = CHANNELS[role];
   if (cfg?.tokenEnv === 'BUFFER_MAIN_SOCIAL_TOKEN') return BUFFER_MAIN_SOCIAL_TOKEN;
   if (cfg?.tokenEnv === 'BUFFER_GBP_TOKEN') return BUFFER_GBP_TOKEN;
+  if (cfg?.tokenEnv === 'BUFFER_IG_TOKEN') return BUFFER_IG_TOKEN;
   return BUFFER_API_TOKEN;
 }
 
@@ -163,6 +180,12 @@ async function pushSnapshotToEdgeWorker() {
   const videoJobs = videoDb
     .prepare("SELECT *, datetime(created_at, '+8 hours') AS created_myt, datetime(updated_at, '+8 hours') AS updated_myt FROM video_jobs ORDER BY id DESC LIMIT 50")
     .all();
+  const igIdeas = igDb
+    .prepare("SELECT *, datetime(created_at, '+8 hours') AS created_myt FROM ig_ideas ORDER BY id DESC LIMIT 50")
+    .all();
+  const igJobs = igDb
+    .prepare("SELECT *, datetime(created_at, '+8 hours') AS created_myt, datetime(updated_at, '+8 hours') AS updated_myt FROM ig_jobs ORDER BY id DESC LIMIT 50")
+    .all();
   const rawLogs = db.prepare('SELECT * FROM audit_logs ORDER BY id DESC LIMIT 60').all();
   const logs = rawLogs.map((r) => ({
     ...r,
@@ -185,6 +208,8 @@ async function pushSnapshotToEdgeWorker() {
       analytics: { accounts: {}, byDay: [], offlineMode: true, syncedAt: myt.isoMYT },
       video_ideas: videoIdeas,
       video_jobs: videoJobs,
+      ig_ideas: igIdeas,
+      ig_jobs: igJobs,
       logs,
     },
   });
@@ -387,13 +412,19 @@ async function runDailyGenerate() {
           .get();
 
         if (mainContent) {
+          const parsedLinks = (() => { try { return JSON.parse(mainContent.links_json || '[]'); } catch { return []; } })();
+          const parsedMedia = (() => { try { return JSON.parse(mainContent.media_urls_json || '[]'); } catch { return []; } })();
+          const extraLinksText = parsedLinks.length > 0 ? ' | ' + parsedLinks.map((l) => `${l.label || 'Link'}: ${l.url}`).join(' | ') : '';
+          const primaryMedia = mainContent.image_url || parsedMedia[0]?.url || '';
           const { posts, topicTag } = await generateMainProjectDraft(
             {
               title: mainContent.title,
-              description: mainContent.description,
-              summary: mainContent.description,
+              description: `${mainContent.description}${extraLinksText}`,
+              summary: `${mainContent.description}${extraLinksText}`,
               category: mainContent.category,
-              url: 'https://mijdigital.my',
+              links: parsedLinks,
+              media_urls: parsedMedia,
+              url: parsedLinks[0]?.url || 'https://mijdigital.my',
             },
             GEMINI_API_KEY
           );
@@ -401,13 +432,13 @@ async function runDailyGenerate() {
             accountRole: 'main',
             channelId: CHANNELS.main.channelId,
             posts,
-            mediaUrl: mainContent.image_url || '',
+            mediaUrl: primaryMedia,
           });
           if (check.ok) {
             const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'main');
             db.prepare(
               'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            ).run('main', CHANNELS.main.channelId, 'content', mainContent.id, JSON.stringify(posts), topicTag || '', mainContent.image_url || '', 'APPROVED', scheduledFor);
+            ).run('main', CHANNELS.main.channelId, 'content', mainContent.id, JSON.stringify(posts), topicTag || '', primaryMedia, 'APPROVED', scheduledFor);
             db.prepare("UPDATE media_contents SET used_count = used_count + 1, last_used_at = datetime('now') WHERE id = ?").run(mainContent.id);
             created++;
           }
@@ -472,21 +503,73 @@ async function runDailyGenerate() {
         `)
         .get();
       if (fbProj) {
-        const { posts } = await generateFacebookPageDraft(fbProj, GEMINI_API_KEY);
+        let projLinks = [];
+        let projMedia = [];
+        try { projLinks = JSON.parse(fbProj.links_json || '[]'); } catch {}
+        try { projMedia = JSON.parse(fbProj.media_urls_json || '[]'); } catch {}
+        const primaryMedia = fbProj.image_url || projMedia[0]?.url || '';
+        const { posts } = await generateFacebookPageDraft({ ...fbProj, links: projLinks, media_urls: projMedia }, GEMINI_API_KEY);
         const check = validatePostContent({
           accountRole: 'fb_main',
           channelId: CHANNELS.fb_main.channelId,
           posts,
-          mediaUrl: fbProj.image_url || '',
+          mediaUrl: primaryMedia,
         });
         if (check.ok) {
           const scheduledFor = computeAutoSlotISO(myt.dateStr, fbSlot, now, 'fb_main');
           db.prepare(
             'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-          ).run('fb_main', CHANNELS.fb_main.channelId, 'project', fbProj.id, JSON.stringify(posts), '', fbProj.image_url || '', 'APPROVED', scheduledFor);
+          ).run('fb_main', CHANNELS.fb_main.channelId, 'project', fbProj.id, JSON.stringify(posts), '', primaryMedia, 'APPROVED', scheduledFor);
           created++;
         }
       } else {
+        const fbContent = db
+          .prepare(`
+            SELECT m.* FROM media_contents m
+            WHERE COALESCE(m.image_url, '') != ''
+              AND NOT EXISTS (
+                SELECT 1 FROM queue q
+                WHERE q.account_role = 'fb_main' AND q.source_type = 'content' AND q.source_id = m.id
+                  AND q.status IN ('DRAFT', 'APPROVED', 'SCHEDULED')
+              )
+            ORDER BY m.used_count ASC, m.id ASC LIMIT 1
+          `)
+          .get();
+
+        if (fbContent) {
+          const parsedLinks = (() => { try { return JSON.parse(fbContent.links_json || '[]'); } catch { return []; } })();
+          const parsedMedia = (() => { try { return JSON.parse(fbContent.media_urls_json || '[]'); } catch { return []; } })();
+          const primaryMedia = fbContent.image_url || parsedMedia[0]?.url || '';
+          const { posts } = await generateFacebookPageDraft(
+            {
+              title: fbContent.title,
+              theme: fbContent.description,
+              summary: fbContent.description,
+              category: fbContent.category,
+              image_url: primaryMedia,
+              media_urls: parsedMedia,
+              links: parsedLinks,
+              url: parsedLinks[0]?.url || 'https://mijdigital.my',
+            },
+            GEMINI_API_KEY
+          );
+          const check = validatePostContent({
+            accountRole: 'fb_main',
+            channelId: CHANNELS.fb_main.channelId,
+            posts,
+            mediaUrl: primaryMedia,
+          });
+          if (check.ok) {
+            const scheduledFor = computeAutoSlotISO(myt.dateStr, fbSlot, now, 'fb_main');
+            db.prepare(
+              'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            ).run('fb_main', CHANNELS.fb_main.channelId, 'content', fbContent.id, JSON.stringify(posts), '', primaryMedia, 'APPROVED', scheduledFor);
+            db.prepare("UPDATE media_contents SET used_count = used_count + 1, last_used_at = datetime('now') WHERE id = ?").run(fbContent.id);
+            created++;
+            continue;
+          }
+        }
+
         const recentFB = db
           .prepare("SELECT planned_title FROM daily_plans WHERE account_role IN ('fb_main', 'main', 'x_main') ORDER BY id DESC LIMIT 20")
           .all()
@@ -507,17 +590,28 @@ async function runDailyGenerate() {
             .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
             .run(myt.dateStr, 'fb_main', fbPlans[0].title, fbPlans[0].theme, fbPlans[0].seoKeywords || '', 'RUJUKAN', 'PLANNED');
           const { posts } = await generateFacebookPageDraft(fbPlans[0], GEMINI_API_KEY);
+          let fbMediaUrl = '';
+          try {
+            const imgRes = await generateFacebookCardImage({
+              title: fbPlans[0].title,
+              theme: fbPlans[0].theme,
+              publicBaseUrl: PUBLIC_BASE_URL,
+            });
+            fbMediaUrl = imgRes.mediaUrl;
+          } catch (fbImgErr) {
+            console.warn('[fb_main] Gagal generate foto FB:', fbImgErr.message);
+          }
           const check = validatePostContent({
             accountRole: 'fb_main',
             channelId: CHANNELS.fb_main.channelId,
             posts,
-            mediaUrl: '',
+            mediaUrl: fbMediaUrl,
           });
           if (check.ok) {
             const scheduledFor = computeAutoSlotISO(myt.dateStr, fbSlot, now, 'fb_main');
             const qIns = db.prepare(
               'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            ).run('fb_main', CHANNELS.fb_main.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), '', '', 'APPROVED', scheduledFor);
+            ).run('fb_main', CHANNELS.fb_main.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), '', fbMediaUrl, 'APPROVED', scheduledFor);
             db.prepare("UPDATE daily_plans SET status = 'QUEUED', queue_id = ? WHERE id = ?").run(Number(qIns.lastInsertRowid), Number(pIns.lastInsertRowid));
             created++;
           }
@@ -1074,6 +1168,123 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, { ok: true, bufferPost: out });
     }
 
+    if (pathname === '/api/ig/ideas' && req.method === 'GET') {
+      const items = igDb
+        .prepare("SELECT *, datetime(created_at, '+8 hours') AS created_myt FROM ig_ideas WHERE account_role = 'ig_main' ORDER BY id DESC LIMIT 50")
+        .all();
+      return sendJson(res, { items });
+    }
+
+    if (pathname === '/api/ig/ideas/generate' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const items = await generateInstagramIdeas({
+        count: Number(body.count || 4),
+        preferredType: body.postType || '',
+        apiKey: GEMINI_API_KEY,
+      });
+      return sendJson(res, { ok: true, items });
+    }
+
+    if (pathname === '/api/ig/jobs' && req.method === 'GET') {
+      const items = igDb
+        .prepare("SELECT *, datetime(created_at, '+8 hours') AS created_myt, datetime(updated_at, '+8 hours') AS updated_myt FROM ig_jobs WHERE account_role = 'ig_main' ORDER BY id DESC LIMIT 50")
+        .all();
+      return sendJson(res, { items });
+    }
+
+    if (pathname === '/api/ig/generate' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const result = await generateInstagramPost({
+        engine: body.engine || 'carousel-factory',
+        postType: body.postType === 'photo' ? 'photo' : 'carousel',
+        topic: String(body.topic || '').trim(),
+        hook: String(body.hook || '').trim(),
+        angle: String(body.angle || '').trim(),
+        themeStyle: String(body.themeStyle || '').trim(),
+        apiKey: GEMINI_API_KEY,
+        publicBaseUrl: PUBLIC_BASE_URL,
+        publishNow: Boolean(body.publishNow),
+        dueAt: body.dueAt || null,
+        bufferToken: BUFFER_IG_TOKEN,
+      });
+      return sendJson(res, { ok: true, ...result });
+    }
+
+    if (pathname === '/api/ig/publish' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const jobId = Number(body.jobId || 0);
+      if (!jobId) return sendJson(res, { error: 'jobId wajib diisi' }, 400);
+      const out = await publishInstagramJob({
+        jobId,
+        dueAt: body.dueAt || null,
+        bufferToken: BUFFER_IG_TOKEN,
+      });
+      return sendJson(res, out);
+    }
+
+    if (pathname === '/api/ig/news/generate' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const resNews = await generateNewsCarouselPost({
+        apiKey: GEMINI_API_KEY,
+        publicBaseUrl: PUBLIC_BASE_URL,
+        allowRssFallback: body.allowRssFallback !== false,
+        skipDuplicateCheck: Boolean(body.skipDuplicateCheck),
+      });
+      if (!resNews.skipped && body.publishNow) {
+        await publishInstagramJob({ jobId: resNews.jobId, bufferToken: BUFFER_IG_TOKEN });
+      }
+      return sendJson(res, { ok: true, ...resNews });
+    }
+
+    if (pathname === '/api/chainasia/jobs' && req.method === 'GET') {
+      const items = caDb
+        .prepare("SELECT *, datetime(created_at, '+8 hours') AS created_myt, datetime(updated_at, '+8 hours') AS updated_myt FROM ca_jobs ORDER BY id DESC LIMIT 50")
+        .all();
+      return sendJson(res, { items });
+    }
+
+    if (pathname === '/api/chainasia/ideas' && req.method === 'GET') {
+      const items = caDb
+        .prepare("SELECT *, datetime(created_at, '+8 hours') AS created_myt FROM ca_ideas ORDER BY id DESC LIMIT 50")
+        .all();
+      return sendJson(res, { items });
+    }
+
+    if (pathname === '/api/chainasia/generate' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const result = await generateChainAsiaPost({
+        engine: body.engine || 'carousel-factory',
+        postType: body.postType === 'photo' ? 'photo' : 'carousel',
+        topic: String(body.topic || '').trim(),
+        themeStyle: String(body.themeStyle || 'emerald-ink').trim(),
+        apiKey: GEMINI_API_KEY,
+        publicBaseUrl: PUBLIC_BASE_URL,
+        publishNow: Boolean(body.publishNow),
+      });
+      return sendJson(res, { ok: true, ...result });
+    }
+
+    if (pathname === '/api/chainasia/news/generate' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const resNews = await generateChainAsiaResearchNews({
+        apiKey: GEMINI_API_KEY,
+        publicBaseUrl: PUBLIC_BASE_URL,
+        skipDuplicateCheck: Boolean(body.skipDuplicateCheck),
+      });
+      if (!resNews.skipped && body.publishNow) {
+        await publishChainAsiaJob({ jobId: resNews.jobId, bufferToken: BUFFER_IG_TOKEN });
+      }
+      return sendJson(res, { ok: true, ...resNews });
+    }
+
+    if (pathname === '/api/chainasia/publish' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const jobId = Number(body.jobId || 0);
+      if (!jobId) return sendJson(res, { error: 'jobId wajib diisi' }, 400);
+      const out = await publishChainAsiaJob({ jobId, bufferToken: BUFFER_IG_TOKEN });
+      return sendJson(res, out);
+    }
+
     if (pathname === '/api/status' && req.method === 'GET') {
       const myt = getMYTParts(new Date());
       const todayStartUTC = new Date(Date.parse(`${myt.dateStr}T00:00:00+08:00`)).toISOString();
@@ -1088,6 +1299,16 @@ const server = http.createServer(async (req, res) => {
         } else if (role === 'tt_main') {
           pub = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE tiktok_status = 'PUBLISHED' AND substr(datetime(created_at, '+8 hours'), 1, 10) = ?").get(myt.dateStr).c;
           appr = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE tiktok_status IN ('PENDING', 'SCHEDULED')").get().c;
+        } else if (role === 'ig_main') {
+          pub = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_main' AND status = 'PUBLISHED' AND substr(datetime(created_at, '+8 hours'), 1, 10) = ?").get(myt.dateStr).c;
+          appr = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_main' AND status = 'SCHEDULED'").get().c;
+        } else if (role === 'ig_chainasia') {
+          const igPub = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_chainasia' AND status = 'PUBLISHED' AND substr(datetime(created_at, '+8 hours'), 1, 10) = ?").get(myt.dateStr).c;
+          const caPub = caDb.prepare("SELECT COUNT(*) AS c FROM ca_jobs WHERE status = 'PUBLISHED' AND substr(datetime(created_at, '+8 hours'), 1, 10) = ?").get(myt.dateStr).c;
+          const igApp = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_chainasia' AND status = 'SCHEDULED'").get().c;
+          const caApp = caDb.prepare("SELECT COUNT(*) AS c FROM ca_jobs WHERE status = 'SCHEDULED'").get().c;
+          pub = igPub + caPub;
+          appr = igApp + caApp;
         } else {
           pub = db
             .prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'PUBLISHED' AND published_at >= ?")
@@ -1101,12 +1322,15 @@ const server = http.createServer(async (req, res) => {
           design: 'Threads #3 • Website Design & UI/UX (2x/day)',
           x_main: 'Main X • Safe Warm-Up + Photo (Tue/Fri)',
           x_system: 'X #2 • Business Systems Brief (Mon/Thu)',
-          fb_main: 'Main FB Page • Corporate + Photo (Mon/Wed/Fri, 2x/day)',
+          fb_main: 'Main FB Page • Feed Post + Photo (2x/day)',
+          fb_reels: 'FB Reels • Faceless Viral Facts (8x/day, 95m–2h gap)',
           gbp_main: 'Google Business • Projects & Content + Photo (Tue/Thu)',
+          ig_main: 'Instagram • Auto Photo & Slide Carousel (2x/day)',
+          ig_chainasia: 'ChainAsia IG • Research & Web Engineering (2x/day + Alert)',
         };
         return {
           role,
-          handle: cfg.handle,
+          handle: role === 'fb_main' ? 'MIJ Digital (FB Post)' : cfg.handle,
           maxPerDay: cfg.maxPerDay,
           publishedToday: pub,
           draftCount: draft,
@@ -1115,7 +1339,31 @@ const server = http.createServer(async (req, res) => {
           description: descMap[role] || cfg.name,
         };
       });
+
+      const fbReelsPubToday = fbReelsDb.prepare("SELECT COUNT(*) AS c FROM fb_reels_jobs WHERE status IN ('PUBLISHED','SCHEDULED') AND substr(datetime(updated_at, '+8 hours'), 1, 10) = ?").get(myt.dateStr).c;
+      const fbReelsReady = fbReelsDb.prepare("SELECT COUNT(*) AS c FROM fb_reels_jobs WHERE status = 'READY'").get().c;
+      const fbReelsIdeas = fbReelsDb.prepare("SELECT COUNT(*) AS c FROM fb_reels_ideas WHERE status = 'NEW'").get().c;
+      accounts.push({
+        role: 'fb_reels',
+        handle: 'MIJ Digital (FB Reels)',
+        maxPerDay: 8,
+        publishedToday: fbReelsPubToday,
+        draftCount: fbReelsIdeas,
+        approvedCount: fbReelsReady,
+        enabled: true,
+        description: 'FB Reels • Faceless Viral Facts (8x/day, jeda 95m–2h)',
+      });
       return sendJson(res, { mytNow: myt.isoMYT, accounts });
+    }
+
+    if (pathname === '/api/fb-reels' && req.method === 'GET') {
+      const myt = getMYTParts(new Date());
+      const ideas = fbReelsDb.prepare('SELECT * FROM fb_reels_ideas ORDER BY id DESC LIMIT 20').all();
+      const jobs = fbReelsDb.prepare('SELECT * FROM fb_reels_jobs ORDER BY id DESC LIMIT 30').all();
+      const todayCount = fbReelsDb.prepare("SELECT COUNT(*) AS c FROM fb_reels_jobs WHERE status IN ('PUBLISHED','SCHEDULED','PUBLISH_FAILED') AND substr(datetime(updated_at, '+8 hours'), 1, 10) = ?").get(myt.dateStr).c;
+      const readyStock = fbReelsDb.prepare("SELECT COUNT(*) AS c FROM fb_reels_jobs WHERE status = 'READY'").get().c;
+      const newIdeas = fbReelsDb.prepare("SELECT COUNT(*) AS c FROM fb_reels_ideas WHERE status = 'NEW'").get().c;
+      return sendJson(res, { mytNow: myt.isoMYT, maxPerDay: 8, todayCount, readyStock, newIdeas, ideas, jobs });
     }
 
     if (pathname === '/api/upload' && req.method === 'POST') {
@@ -1138,12 +1386,23 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/projects' && req.method === 'GET') {
       const onlyPushed = url.searchParams.get('pushed') === '1';
       const whereClause = onlyPushed ? 'WHERE is_pushed = 1' : '';
-      const items = db.prepare(`
+      const rows = db.prepare(`
         SELECT p.*,
           (SELECT q.status FROM queue q WHERE q.account_role = 'main' AND q.source_type = 'project' AND q.source_id = p.id ORDER BY q.id DESC LIMIT 1) AS queue_status
         FROM projects p ${whereClause}
         ORDER BY p.is_pushed ASC, p.pushed_at DESC, p.id DESC LIMIT 100
       `).all();
+      const items = rows.map((r) => {
+        let mediaUrls = [];
+        let links = [];
+        try { mediaUrls = JSON.parse(r.media_urls_json || '[]'); } catch {}
+        try { links = JSON.parse(r.links_json || '[]'); } catch {}
+        if (mediaUrls.length === 0 && r.image_url) {
+          const isVid = /\.(mp4|mov|webm|m4v)(\?|$)/i.test(r.image_url);
+          mediaUrls = [{ url: r.image_url, type: isVid ? 'video' : 'image', name: '' }];
+        }
+        return { ...r, media_urls: mediaUrls, links };
+      });
       return sendJson(res, { items });
     }
 
@@ -1155,9 +1414,21 @@ const server = http.createServer(async (req, res) => {
       const dup = db.prepare('SELECT id FROM projects WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1').get(b.name);
       if (dup) return sendJson(res, { error: `Project "${b.name}" sudah ada (#${dup.id}) — anti-dobel` }, 409);
 
+      const rawMedia = Array.isArray(b.media_urls) ? b.media_urls : (b.image_url ? [{ url: b.image_url, type: /\.(mp4|mov|webm|m4v)(\?|$)/i.test(b.image_url) ? 'video' : 'image', name: '' }] : []);
+      const mediaUrls = rawMedia.filter((m) => m && String(m.url || '').trim()).map((m) => ({
+        url: String(m.url).trim(),
+        type: (/\.(mp4|mov|webm|m4v)(\?|$)/i.test(m.url) || m.type === 'video') ? 'video' : 'image',
+        name: String(m.name || '').trim(),
+      }));
+      const links = Array.isArray(b.links) ? b.links.filter((l) => l && String(l.url || '').trim()).map((l) => ({
+        label: String(l.label || 'Link').trim() || 'Link',
+        url: String(l.url).trim(),
+      })) : [];
+      const primaryImage = mediaUrls.find((m) => m.type === 'image')?.url || mediaUrls[0]?.url || (b.image_url || '').trim();
+
       const resIns = db
         .prepare(
-          'INSERT INTO projects (name, client_type, problem_solved, solution_summary, result_metric, live_url, image_url) VALUES (?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO projects (name, client_type, problem_solved, solution_summary, result_metric, live_url, image_url, media_urls_json, links_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )
         .run(
           b.name.trim(),
@@ -1165,8 +1436,10 @@ const server = http.createServer(async (req, res) => {
           b.problem_solved.trim(),
           b.solution_summary.trim(),
           b.result_metric || '',
-          b.live_url || 'https://mijdigital.my',
-          b.image_url || ''
+          b.live_url || links[0]?.url || 'https://mijdigital.my',
+          primaryImage,
+          JSON.stringify(mediaUrls),
+          JSON.stringify(links)
         );
       return sendJson(res, { ok: true, id: Number(resIns.lastInsertRowid) });
     }
@@ -1180,16 +1453,30 @@ const server = http.createServer(async (req, res) => {
       if (!b.name || !b.client_type || !b.problem_solved || !b.solution_summary) {
         return sendJson(res, { error: 'Nama project, jenis klien, masalah, dan solusi wajib diisi' }, 400);
       }
+      const rawMedia = Array.isArray(b.media_urls) ? b.media_urls : ((b.image_url !== undefined ? b.image_url : existing.image_url) ? [{ url: b.image_url !== undefined ? b.image_url : existing.image_url, type: 'image', name: '' }] : []);
+      const mediaUrls = rawMedia.filter((m) => m && String(m.url || '').trim()).map((m) => ({
+        url: String(m.url).trim(),
+        type: (/\.(mp4|mov|webm|m4v)(\?|$)/i.test(m.url) || m.type === 'video') ? 'video' : 'image',
+        name: String(m.name || '').trim(),
+      }));
+      const links = Array.isArray(b.links) ? b.links.filter((l) => l && String(l.url || '').trim()).map((l) => ({
+        label: String(l.label || 'Link').trim() || 'Link',
+        url: String(l.url).trim(),
+      })) : (() => { try { return JSON.parse(existing.links_json || '[]'); } catch { return []; } })();
+      const primaryImage = mediaUrls.find((m) => m.type === 'image')?.url || mediaUrls[0]?.url || '';
+
       db.prepare(
-        'UPDATE projects SET name = ?, client_type = ?, problem_solved = ?, solution_summary = ?, result_metric = ?, live_url = ?, image_url = ? WHERE id = ?'
+        'UPDATE projects SET name = ?, client_type = ?, problem_solved = ?, solution_summary = ?, result_metric = ?, live_url = ?, image_url = ?, media_urls_json = ?, links_json = ? WHERE id = ?'
       ).run(
         b.name.trim(),
         b.client_type.trim(),
         b.problem_solved.trim(),
         b.solution_summary.trim(),
         b.result_metric || '',
-        b.live_url || 'https://mijdigital.my',
-        b.image_url !== undefined ? b.image_url : existing.image_url,
+        b.live_url || links[0]?.url || 'https://mijdigital.my',
+        primaryImage,
+        JSON.stringify(mediaUrls),
+        JSON.stringify(links),
         id
       );
 
@@ -1245,18 +1532,62 @@ const server = http.createServer(async (req, res) => {
     }
 
     // Media Content Bank endpoints (/api/contents)
+    const normalizeMediaList = (rawMedia, fallbackImageUrl = '') => {
+      const list = Array.isArray(rawMedia) ? rawMedia : [];
+      const out = [];
+      for (const item of list) {
+        const u = typeof item === 'string' ? item.trim() : String(item?.url || '').trim();
+        if (!u) continue;
+        const isVid = /\.(mp4|mov|webm|m4v)(\?|$)/i.test(u) || item?.type === 'video';
+        out.push({
+          url: u,
+          type: isVid ? 'video' : 'image',
+          name: typeof item === 'object' ? String(item.name || '').trim() : '',
+        });
+      }
+      if (out.length === 0 && fallbackImageUrl) {
+        const u = String(fallbackImageUrl).trim();
+        const isVid = /\.(mp4|mov|webm|m4v)(\?|$)/i.test(u);
+        out.push({ url: u, type: isVid ? 'video' : 'image', name: '' });
+      }
+      return out;
+    };
+    const normalizeLinksList = (rawLinks) => {
+      if (!Array.isArray(rawLinks)) return [];
+      return rawLinks
+        .map((l) => ({
+          label: String(l?.label || 'Link').trim() || 'Link',
+          url: String(l?.url || '').trim(),
+        }))
+        .filter((l) => l.url);
+    };
+
     if (pathname === '/api/contents' && req.method === 'GET') {
-      const items = db.prepare('SELECT * FROM media_contents ORDER BY id DESC LIMIT 100').all();
+      const rows = db.prepare('SELECT * FROM media_contents ORDER BY id DESC LIMIT 100').all();
+      const items = rows.map((r) => {
+        let mediaUrls = [];
+        let links = [];
+        try { mediaUrls = JSON.parse(r.media_urls_json || '[]'); } catch {}
+        try { links = JSON.parse(r.links_json || '[]'); } catch {}
+        if (mediaUrls.length === 0 && r.image_url) {
+          const isVid = /\.(mp4|mov|webm|m4v)(\?|$)/i.test(r.image_url);
+          mediaUrls = [{ url: r.image_url, type: isVid ? 'video' : 'image', name: '' }];
+        }
+        return { ...r, media_urls: mediaUrls, links };
+      });
       return sendJson(res, { items });
     }
     if (pathname === '/api/contents' && req.method === 'POST') {
       const b = await readJsonBody(req);
-      if (!b.title || !b.description || !b.image_url) {
-        return sendJson(res, { error: 'Title, description, and image are required' }, 400);
+      const mediaUrls = normalizeMediaList(b.media_urls, b.image_url);
+      const links = normalizeLinksList(b.links);
+      const primaryImage = (mediaUrls.find((m) => m.type === 'image')?.url || mediaUrls[0]?.url || (b.image_url || '').trim());
+      if (!b.title || !b.description || (mediaUrls.length === 0 && links.length === 0)) {
+        return sendJson(res, { error: 'Title, description, and at least 1 media file or link are required' }, 400);
       }
       const resIns = db
-        .prepare('INSERT INTO media_contents (title, description, category, image_url) VALUES (?, ?, ?, ?)')
-        .run(b.title.trim(), b.description.trim(), (b.category || 'general').trim(), b.image_url.trim());
+        .prepare('INSERT INTO media_contents (title, description, category, image_url, media_urls_json, links_json) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(b.title.trim(), b.description.trim(), (b.category || 'general').trim(), primaryImage, JSON.stringify(mediaUrls), JSON.stringify(links));
       return sendJson(res, { ok: true, id: Number(resIns.lastInsertRowid) });
     }
     const contentMatch = pathname.match(/^\/api\/contents\/(\d+)$/);
@@ -1265,8 +1596,11 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'PATCH') {
         const b = await readJsonBody(req);
         if (!b.title || !b.description) return sendJson(res, { error: 'Title and description are required' }, 400);
-        db.prepare('UPDATE media_contents SET title = ?, description = ?, category = ?, image_url = COALESCE(NULLIF(?, ""), image_url) WHERE id = ?')
-          .run(b.title.trim(), b.description.trim(), (b.category || 'general').trim(), (b.image_url || '').trim(), id);
+        const mediaUrls = normalizeMediaList(b.media_urls, b.image_url);
+        const links = normalizeLinksList(b.links);
+        const primaryImage = (mediaUrls.find((m) => m.type === 'image')?.url || mediaUrls[0]?.url || (b.image_url || '').trim());
+        db.prepare('UPDATE media_contents SET title = ?, description = ?, category = ?, image_url = ?, media_urls_json = ?, links_json = ? WHERE id = ?')
+          .run(b.title.trim(), b.description.trim(), (b.category || 'general').trim(), primaryImage, JSON.stringify(mediaUrls), JSON.stringify(links), id);
         return sendJson(res, { ok: true, id });
       }
       if (req.method === 'DELETE') {
@@ -1325,6 +1659,20 @@ const server = http.createServer(async (req, res) => {
           pub = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE tiktok_status = 'PUBLISHED'").get().c;
           app = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE tiktok_status IN ('PENDING', 'SCHEDULED')").get().c;
           fail = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE tiktok_status = 'PUBLISH_FAILED'").get().c;
+        } else if (role === 'ig_main') {
+          pub = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_main' AND status = 'PUBLISHED'").get().c;
+          app = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_main' AND status = 'SCHEDULED'").get().c;
+          fail = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_main' AND status IN ('PUBLISH_FAILED', 'FAILED')").get().c;
+        } else if (role === 'ig_chainasia') {
+          const igPub = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_chainasia' AND status = 'PUBLISHED'").get().c;
+          const caPub = caDb.prepare("SELECT COUNT(*) AS c FROM ca_jobs WHERE status = 'PUBLISHED'").get().c;
+          const igApp = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_chainasia' AND status = 'SCHEDULED'").get().c;
+          const caApp = caDb.prepare("SELECT COUNT(*) AS c FROM ca_jobs WHERE status = 'SCHEDULED'").get().c;
+          const igFail = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_chainasia' AND status IN ('PUBLISH_FAILED', 'FAILED')").get().c;
+          const caFail = caDb.prepare("SELECT COUNT(*) AS c FROM ca_jobs WHERE status IN ('PUBLISH_FAILED', 'FAILED')").get().c;
+          pub = igPub + caPub;
+          app = igApp + caApp;
+          fail = igFail + caFail;
         } else {
           pub = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status = 'PUBLISHED'").get(role).c;
           app = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = ? AND status IN ('APPROVED', 'SCHEDULED')").get(role).c;
@@ -1333,12 +1681,25 @@ const server = http.createServer(async (req, res) => {
         const buf = bufMap.get(cfg.channelId);
         return {
           role,
-          handle: cfg.handle,
+          handle: role === 'fb_main' ? 'MIJ Digital (FB Post)' : cfg.handle,
           published: pub,
           scheduled: app,
           failed: fail,
           isDisconnected: buf ? Boolean(buf.isDisconnected) : null,
         };
+      });
+
+      const fbReelsPub = fbReelsDb.prepare("SELECT COUNT(*) AS c FROM fb_reels_jobs WHERE status = 'PUBLISHED'").get().c;
+      const fbReelsSch = fbReelsDb.prepare("SELECT COUNT(*) AS c FROM fb_reels_jobs WHERE status IN ('READY', 'SCHEDULED')").get().c;
+      const fbReelsFail = fbReelsDb.prepare("SELECT COUNT(*) AS c FROM fb_reels_jobs WHERE status = 'PUBLISH_FAILED'").get().c;
+      const fbBuf = bufMap.get(CHANNELS.fb_main.channelId);
+      perAccount.push({
+        role: 'fb_reels',
+        handle: 'MIJ Digital (FB Reels)',
+        published: fbReelsPub,
+        scheduled: fbReelsSch,
+        failed: fbReelsFail,
+        isDisconnected: fbBuf ? Boolean(fbBuf.isDisconnected) : null,
       });
 
       const rows = db
@@ -1347,6 +1708,40 @@ const server = http.createServer(async (req, res) => {
       const vRows = videoDb
         .prepare("SELECT status, tiktok_status, created_at AS ts FROM video_jobs WHERE created_at >= ?")
         .all(monthStartUTC);
+      const igRows = igDb
+        .prepare("SELECT status, created_at AS ts FROM ig_jobs WHERE created_at >= ?")
+        .all(monthStartUTC);
+      const caRows = caDb
+        .prepare("SELECT status, created_at AS ts FROM ca_jobs WHERE created_at >= ?")
+        .all(monthStartUTC);
+      const fbPostRows = db
+        .prepare("SELECT status, COALESCE(published_at, scheduled_for, created_at) AS ts FROM queue WHERE account_role = 'fb_main' AND COALESCE(published_at, scheduled_for, created_at) >= ?")
+        .all(monthStartUTC);
+      const fbReelsRows = fbReelsDb
+        .prepare("SELECT status, updated_at AS ts FROM fb_reels_jobs WHERE updated_at >= ?")
+        .all(monthStartUTC);
+      const fbSplitMap = {};
+      for (const fp of fbPostRows) {
+        const d = new Date(fp.ts.endsWith('Z') || fp.ts.includes('+') ? fp.ts : fp.ts + 'Z');
+        if (Number.isNaN(d.getTime())) continue;
+        const myt = getMYTParts(d);
+        if (!myt.dateStr.startsWith(month)) continue;
+        if (!fbSplitMap[myt.dateStr]) fbSplitMap[myt.dateStr] = { date: myt.dateStr, postCount: 0, reelsCount: 0 };
+        if (['PUBLISHED', 'SCHEDULED', 'APPROVED'].includes(fp.status)) fbSplitMap[myt.dateStr].postCount++;
+      }
+      for (const fr of fbReelsRows) {
+        const d = new Date(fr.ts.endsWith('Z') || fr.ts.includes('+') ? fr.ts : fr.ts + 'Z');
+        if (Number.isNaN(d.getTime())) continue;
+        const myt = getMYTParts(d);
+        if (!myt.dateStr.startsWith(month)) continue;
+        if (!fbSplitMap[myt.dateStr]) fbSplitMap[myt.dateStr] = { date: myt.dateStr, postCount: 0, reelsCount: 0 };
+        if (['PUBLISHED', 'SCHEDULED'].includes(fr.status)) fbSplitMap[myt.dateStr].reelsCount++;
+        if (!byDayMap[myt.dateStr]) byDayMap[myt.dateStr] = { date: myt.dateStr, published: 0, scheduled: 0, failed: 0 };
+        if (fr.status === 'PUBLISHED') byDayMap[myt.dateStr].published++;
+        else if (fr.status === 'PUBLISH_FAILED') byDayMap[myt.dateStr].failed++;
+        else if (fr.status === 'SCHEDULED') byDayMap[myt.dateStr].scheduled++;
+      }
+      const fbPostVsReels = Object.values(fbSplitMap).sort((a, b) => a.date.localeCompare(b.date));
       const byDayMap = {};
       for (const r of rows) {
         const d = new Date(r.ts.endsWith('Z') || r.ts.includes('+') ? r.ts : r.ts + 'Z');
@@ -1369,7 +1764,45 @@ const server = http.createServer(async (req, res) => {
         if (vr.tiktok_status === 'PUBLISHED') byDayMap[myt.dateStr].published++;
         else if (vr.tiktok_status === 'PUBLISH_FAILED') byDayMap[myt.dateStr].failed++;
       }
+      for (const ir of [...igRows, ...caRows]) {
+        const d = new Date(ir.ts.endsWith('Z') || ir.ts.includes('+') ? ir.ts : ir.ts + 'Z');
+        if (Number.isNaN(d.getTime())) continue;
+        const myt = getMYTParts(d);
+        if (!myt.dateStr.startsWith(month)) continue;
+        if (!byDayMap[myt.dateStr]) byDayMap[myt.dateStr] = { date: myt.dateStr, published: 0, scheduled: 0, failed: 0 };
+        if (ir.status === 'PUBLISHED') byDayMap[myt.dateStr].published++;
+        else if (ir.status === 'PUBLISH_FAILED' || ir.status === 'FAILED') byDayMap[myt.dateStr].failed++;
+        else if (ir.status === 'SCHEDULED') byDayMap[myt.dateStr].scheduled++;
+      }
       const byDay = Object.values(byDayMap).sort((a, b) => a.date.localeCompare(b.date));
+
+      const igSummary = igDb
+        .prepare(`
+          SELECT account_role,
+                 COUNT(*) AS posts,
+                 COALESCE(SUM(impressions), 0) AS impressions,
+                 COALESCE(SUM(reach), 0) AS reach,
+                 COALESCE(SUM(views), 0) AS views,
+                 COALESCE(SUM(likes), 0) AS likes,
+                 COALESCE(SUM(comments), 0) AS comments,
+                 COALESCE(SUM(shares), 0) AS shares,
+                 COALESCE(SUM(saves), 0) AS saves,
+                 COALESCE(SUM(follows), 0) AS follows
+          FROM ig_jobs
+          WHERE status = 'PUBLISHED'
+          GROUP BY account_role
+        `)
+        .all();
+      const igTopPosts = igDb
+        .prepare(`
+          SELECT id, account_role, post_type, title, impressions, reach, views,
+                 likes, comments, shares, saves, follows, traffic_score, analytics_synced_at
+          FROM ig_jobs
+          WHERE status = 'PUBLISHED'
+          ORDER BY traffic_score DESC, id DESC
+          LIMIT 10
+        `)
+        .all();
 
       const totalProj = db.prepare('SELECT COUNT(*) AS c FROM projects').get().c;
       const pushedProj = db.prepare('SELECT COUNT(*) AS c FROM projects WHERE is_pushed = 1').get().c;
@@ -1378,6 +1811,8 @@ const server = http.createServer(async (req, res) => {
         month,
         perAccount,
         byDay,
+        fbPostVsReels,
+        igAnalytics: { summary: igSummary, topPosts: igTopPosts },
         totals: {
           published: perAccount.reduce((s, a) => s + a.published, 0),
           scheduled: perAccount.reduce((s, a) => s + a.scheduled, 0),

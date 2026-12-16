@@ -70,7 +70,7 @@ function shouldRunLongVideoToday(todayCount) {
   return diffDays >= 2;
 }
 
-async function publishChannelWithNextDayFallback({ channelCfg, posts, mediaUrl, videoTitle }) {
+async function publishChannelWithNextDayFallback({ channelCfg, posts, mediaUrl, videoTitle, youtubeType = 'short' }) {
   try {
     const postRes = await publishToBuffer({
       token: BUFFER_GBP_TOKEN,
@@ -79,6 +79,7 @@ async function publishChannelWithNextDayFallback({ channelCfg, posts, mediaUrl, 
       posts,
       mediaUrl,
       videoTitle,
+      youtubeType,
     });
     return { status: 'PUBLISHED', postRes };
   } catch (err) {
@@ -96,6 +97,7 @@ async function publishChannelWithNextDayFallback({ channelCfg, posts, mediaUrl, 
           posts,
           mediaUrl,
           videoTitle,
+          youtubeType,
           dueAt: due.toISOString(),
         });
         return { status: 'SCHEDULED', postRes };
@@ -109,7 +111,7 @@ async function publishChannelWithNextDayFallback({ channelCfg, posts, mediaUrl, 
   }
 }
 
-async function publishYouTubeWithNextDayFallback({ posts, mediaUrl, videoTitle, skipTikTok = false }) {
+async function publishYouTubeWithNextDayFallback({ posts, mediaUrl, videoTitle, skipTikTok = false, youtubeType = 'short' }) {
   let yt = { status: 'READY', postRes: { id: '' } };
   if (CHANNELS.yt_main?.enabled) {
     yt = await publishChannelWithNextDayFallback({
@@ -117,6 +119,7 @@ async function publishYouTubeWithNextDayFallback({ posts, mediaUrl, videoTitle, 
       posts,
       mediaUrl,
       videoTitle,
+      youtubeType,
     });
   }
   let ttId = '';
@@ -163,17 +166,19 @@ async function retryPendingYouTubePush() {
   }
 
   try {
+    const isLong = pendingJob.style_id === 'b9-whiteboard-long';
     const { status, ytResult, ttId, ttStatus } = await publishYouTubeWithNextDayFallback({
       posts: [pendingJob.caption_text || pendingJob.caption_title],
       mediaUrl: pendingJob.video_url,
       videoTitle: pendingJob.caption_title,
-      skipTikTok: Boolean(pendingJob.tiktok_post_id),
+      skipTikTok: isLong || Boolean(pendingJob.tiktok_post_id),
+      youtubeType: isLong ? 'regularVideo' : 'short',
     });
     videoDb.prepare(`UPDATE video_jobs SET status = ?, youtube_post_id = ?, tiktok_post_id = ?, tiktok_status = ?, error_message = '', updated_at = datetime('now') WHERE id = ?`).run(
       status,
       ytResult.id || '',
       ttId || pendingJob.tiktok_post_id || '',
-      ttStatus || pendingJob.tiktok_status || 'PAUSED',
+      isLong ? 'SKIPPED_LONG' : (ttStatus || pendingJob.tiktok_status || 'PAUSED'),
       pendingJob.id
     );
     return { retried: true, status, jobId: pendingJob.job_id, youtube: ytResult, ttId };
@@ -214,7 +219,7 @@ export async function runOneVideoCycle({ autoPublishYouTube = true, force = fals
         geminiApiKey: GEMINI_API_KEY,
         publishToYouTube: false,
       });
-      const longCaption = `${longRes.title}\n\nDeep dive into business strategy & automated systems. Visit https://mijdigital.my`;
+      const longCaption = longRes.description || `${longRes.title}\n\nDeep dive into business strategy & automated systems. Visit https://mijdigital.my`;
       const longKey = `${longRes.jobId}.mp4`;
       videoDb.prepare(`
         INSERT OR REPLACE INTO video_jobs (idea_id, job_id, title, style_id, mp4_key, video_url, watch_url, caption_title, caption_text, hashtags, duration_sec, status)
@@ -238,6 +243,7 @@ export async function runOneVideoCycle({ autoPublishYouTube = true, force = fals
             mediaUrl: longRes.videoUrl,
             videoTitle: longRes.title.slice(0, 95),
             skipTikTok: true,
+            youtubeType: 'regularVideo',
           });
           ytResult = pub.ytResult;
           videoDb.prepare(`UPDATE video_jobs SET status = ?, youtube_post_id = ?, tiktok_status = 'SKIPPED_LONG', error_message = '', updated_at = datetime('now') WHERE job_id = ?`).run(

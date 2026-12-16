@@ -6,7 +6,7 @@ const BUFFER_API_URL = 'https://api.buffer.com';
  * Mengirim postingan ke Buffer GraphQL API (CreatePostInput).
  * Mendukung Threads (single/thread + topic + image), Instagram (wajib image), Facebook Page, dan X/Twitter.
  */
-export async function publishToBuffer({ token, channelId, service = 'threads', posts, mediaUrl = '', topicTag = '', videoTitle = '', dueAt = null }) {
+export async function publishToBuffer({ token, channelId, service = 'threads', posts, mediaUrl = '', mediaUrls = [], topicTag = '', videoTitle = '', youtubeType = 'short', facebookType = 'post', instagramType = 'post', firstComment = '', dueAt = null }) {
   if (!token) {
     throw new Error('Buffer API token belum dikonfigurasi.');
   }
@@ -19,9 +19,14 @@ export async function publishToBuffer({ token, channelId, service = 'threads', p
     throw new Error('Isi postingan kosong.');
   }
 
+  const rawUrls = Array.isArray(mediaUrls) && mediaUrls.length > 0
+    ? mediaUrls
+    : (mediaUrl && String(mediaUrl).trim() !== '' ? [String(mediaUrl).trim()] : []);
+
   const assets = [];
-  if (mediaUrl && String(mediaUrl).trim() !== '') {
-    const cleanUrl = String(mediaUrl).trim();
+  for (const u of rawUrls) {
+    const cleanUrl = String(u || '').trim();
+    if (!cleanUrl) continue;
     const isVideo = /\.(mp4|mov|webm)(\?|$)/i.test(cleanUrl);
     assets.push(
       isVideo
@@ -57,16 +62,20 @@ export async function publishToBuffer({ token, channelId, service = 'threads', p
       input.metadata = { threads: threadsMeta };
     }
   } else if (service === 'instagram') {
+    if (assets.length === 0) {
+      throw new Error('Instagram wajib menyertakan minimal 1 foto/video.');
+    }
+    const igMeta = {
+      type: instagramType === 'reel' ? 'reel' : 'post',
+      shouldShareToFeed: true,
+    };
     input.metadata = {
-      instagram: {
-        type: 'post',
-        shouldShareToFeed: true,
-      },
+      instagram: igMeta,
     };
   } else if (service === 'facebook') {
     input.metadata = {
       facebook: {
-        type: 'post',
+        type: facebookType === 'reel' ? 'reel' : 'post',
       },
     };
   } else if (service === 'twitter' && cleanPosts.length > 1) {
@@ -92,7 +101,7 @@ export async function publishToBuffer({ token, channelId, service = 'threads', p
     input.metadata = {
       youtube: {
         title: String(videoTitle || cleanPosts[0].split('\n')[0] || 'MIJ Digital').slice(0, 95),
-        type: 'short',
+        type: youtubeType === 'regularVideo' ? 'regularVideo' : 'short',
         categoryId: '28',
         privacy: 'public',
         madeForKids: false,

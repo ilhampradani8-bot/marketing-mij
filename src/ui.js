@@ -62,6 +62,7 @@ export function renderAdminHTML() {
     .badge-x_main { background: #0f172a; color: #fff; }
     .badge-x_system { background: #334155; color: #fff; }
     .badge-fb_main { background: #64748b; color: #fff; }
+    .badge-fb_reels { background: #2563eb; color: #fff; }
     .badge-gbp_main { background: #0284c7; color: #fff; }
     .badge-PUBLISHED, .badge-SENT { background: #059669; color: #fff; }
     .badge-SENDING { background: #d97706; color: #fff; }
@@ -201,6 +202,9 @@ export function renderAdminHTML() {
       <button class="nav-btn" data-tab="analitik" onclick="switchTab('analitik')">Analytics</button>
       <button class="nav-btn" data-tab="youtube" onclick="switchTab('youtube')">YouTube</button>
       <button class="nav-btn" data-tab="tiktok" onclick="switchTab('tiktok')">TikTok</button>
+      <button class="nav-btn" data-tab="fb_reels" onclick="switchTab('fb_reels')">FB Reels</button>
+      <button class="nav-btn" data-tab="instagram" onclick="switchTab('instagram')">Instagram</button>
+      <button class="nav-btn" data-tab="chainasia" onclick="switchTab('chainasia')">ChainAsia IG</button>
       <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Logs</button>
     </aside>
 
@@ -231,6 +235,9 @@ export function renderAdminHTML() {
         <button class="nav-btn" data-tab="analitik" onclick="switchTab('analitik')">Analytics</button>
         <button class="nav-btn" data-tab="youtube" onclick="switchTab('youtube')">YouTube</button>
         <button class="nav-btn" data-tab="tiktok" onclick="switchTab('tiktok')">TikTok</button>
+        <button class="nav-btn" data-tab="fb_reels" onclick="switchTab('fb_reels')">FB Reels</button>
+        <button class="nav-btn" data-tab="instagram" onclick="switchTab('instagram')">Instagram</button>
+        <button class="nav-btn" data-tab="chainasia" onclick="switchTab('chainasia')">ChainAsia IG</button>
         <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Logs</button>
       </div>
 
@@ -240,6 +247,9 @@ export function renderAdminHTML() {
       <div id="tab-analitik" class="hidden"></div>
       <div id="tab-youtube" class="hidden"></div>
       <div id="tab-tiktok" class="hidden"></div>
+      <div id="tab-fb_reels" class="hidden"></div>
+      <div id="tab-instagram" class="hidden"></div>
+      <div id="tab-chainasia" class="hidden"></div>
       <div id="tab-logs" class="hidden"></div>
     </div>
   </div>
@@ -264,11 +274,24 @@ export function renderAdminHTML() {
         <div><label>Impact / Metric</label><input id="p-metric" placeholder="e.g. Saved 15 hrs/week" /></div>
         <div><label>Live URL</label><input id="p-url" value="https://mijdigital.my" /></div>
       </div>
-      <label>Upload Photo / Screenshot</label>
-      <input type="file" id="p-file" accept="image/*" />
-      <label>Or Direct HTTPS Image URL</label>
-      <input id="p-image" placeholder="https://..." />
-      <div class="actions" style="justify-content:flex-end;margin-top:6px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
+        <label style="margin:0">Files (Photos &amp; Videos — klik + Add File untuk tambah berkali-kali)</label>
+        <button type="button" class="secondary" onclick="document.getElementById('p-files').click()">+ Add File</button>
+      </div>
+      <input type="file" id="p-files" accept="image/*,video/*" multiple style="display:none" onchange="onProjectFilesSelected(this)" />
+      <div style="display:flex;gap:6px;margin-top:6px">
+        <input id="p-media-url-add" placeholder="Or paste HTTPS image/video URL..." style="margin:0" />
+        <button type="button" class="secondary" onclick="addProjectMediaUrl()">+ Add URL</button>
+      </div>
+      <div id="p-media-list" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px"></div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px">
+        <label style="margin:0">Additional Labeled Links (Link Sumber, Link Video, Link Contoh, etc.)</label>
+        <button type="button" class="secondary" onclick="addProjectLinkRow()">+ Add Link</button>
+      </div>
+      <div id="p-links-list" style="margin-top:6px;display:flex;flex-direction:column;gap:6px"></div>
+
+      <div class="actions" style="justify-content:flex-end;margin-top:10px">
         <button class="secondary" onclick="closeModal('modal-project')">Cancel</button>
         <button id="p-save-btn" onclick="saveProject()">Save</button>
       </div>
@@ -319,13 +342,34 @@ export function renderAdminHTML() {
           </select>
         </div>
       </div>
-      <label>Photo Information / Context</label>
-      <textarea id="c-desc" rows="3" placeholder="Describe what this photo shows so AI writes an accurate post..."></textarea>
-      <label>Upload Photo</label>
-      <input type="file" id="c-file" accept="image/*" />
-      <label>Or Direct HTTPS Image URL</label>
-      <input id="c-image" placeholder="https://..." />
-      <div class="actions" style="justify-content:flex-end;margin-top:6px">
+      <label>Content Information / Context (for AI Ideas & Captions)</label>
+      <textarea id="c-desc" rows="3" placeholder="Describe what this content/media/link is about so AI processes it accurately..."></textarea>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
+        <label style="margin:0">Files (Photos &amp; Videos — klik + Add File untuk tambah berkali-kali)</label>
+        <button type="button" class="secondary" onclick="document.getElementById('c-files').click()">+ Add File</button>
+      </div>
+      <input type="file" id="c-files" accept="image/*,video/*" multiple style="display:none" onchange="onContentFilesSelected(this)" />
+      <div style="display:flex;gap:6px;margin-top:6px">
+        <input id="c-media-url-add" placeholder="Or paste HTTPS image/video URL..." style="margin:0" />
+        <button type="button" class="secondary" onclick="addContentMediaUrl()">+ Add URL</button>
+      </div>
+      <div id="c-media-list" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px"></div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px">
+        <label style="margin:0">Labeled Links (Link Sumber, Link Video, Link Contoh, etc.)</label>
+        <button type="button" class="secondary" onclick="addContentLinkRow()">+ Add Link</button>
+      </div>
+      <datalist id="link-label-presets">
+        <option value="Link Sumber" />
+        <option value="Link Video" />
+        <option value="Link Contoh" />
+        <option value="Link Demo" />
+        <option value="Referensi" />
+      </datalist>
+      <div id="c-links-list" style="margin-top:6px;display:flex;flex-direction:column;gap:6px"></div>
+
+      <div class="actions" style="justify-content:flex-end;margin-top:10px">
         <button class="secondary" onclick="closeModal('modal-content')">Cancel</button>
         <button id="c-save-btn" onclick="saveContent()">Save</button>
       </div>
@@ -389,6 +433,72 @@ export function renderAdminHTML() {
     function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
     function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
 
+    let projectMediaDraft = [];
+
+    function renderProjectMediaList() {
+      const box = document.getElementById('p-media-list');
+      if (!box) return;
+      if (projectMediaDraft.length === 0) {
+        box.innerHTML = '<div class="subtitle">No media attached yet.</div>';
+        return;
+      }
+      box.innerHTML = projectMediaDraft.map((m, idx) => {
+        const safeUrl = String(m.url || '').replace(/"/g, '&quot;');
+        const preview = m.type === 'video'
+          ? '<video src="' + safeUrl + '" style="width:110px;height:74px;object-fit:cover;border-radius:4px;background:#000" muted controls></video>'
+          : '<img src="' + safeUrl + '" style="width:110px;height:74px;object-fit:cover;border-radius:4px" />';
+        return '<div style="position:relative;border:1px solid var(--border);border-radius:6px;padding:4px;background:var(--surface-2)">' +
+          preview +
+          '<div style="font-size:0.68rem;color:var(--muted);max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (m.type === 'video' ? 'VIDEO' : 'IMG') + (m.name ? ' • ' + String(m.name).replace(/</g, '&lt;') : '') + '</div>' +
+          '<button type="button" class="secondary" style="position:absolute;top:2px;right:2px;padding:1px 6px;font-size:0.7rem" onclick="removeProjectMedia(' + idx + ')">×</button>' +
+        '</div>';
+      }).join('');
+    }
+
+    function onProjectFilesSelected(input) {
+      if (!input || !input.files || input.files.length === 0) return;
+      for (let i = 0; i < input.files.length; i++) {
+        const f = input.files[i];
+        const isVid = f.type.startsWith('video/') || /\\.(mp4|mov|webm|m4v)$/i.test(f.name);
+        projectMediaDraft.push({
+          file: f,
+          url: URL.createObjectURL(f),
+          type: isVid ? 'video' : 'image',
+          name: f.name,
+        });
+      }
+      input.value = '';
+      renderProjectMediaList();
+    }
+
+    function removeProjectMedia(idx) {
+      projectMediaDraft.splice(idx, 1);
+      renderProjectMediaList();
+    }
+
+    function addProjectMediaUrl() {
+      const inp = document.getElementById('p-media-url-add');
+      const u = (inp?.value || '').trim();
+      if (!u) return;
+      const isVid = /\\.(mp4|mov|webm|m4v)(\\?|$)/i.test(u);
+      projectMediaDraft.push({ url: u, type: isVid ? 'video' : 'image', name: u.split('/').pop()?.slice(0, 24) || '' });
+      inp.value = '';
+      renderProjectMediaList();
+    }
+
+    function addProjectLinkRow(label = '', url = '') {
+      const box = document.getElementById('p-links-list');
+      if (!box) return;
+      const row = document.createElement('div');
+      row.className = 'p-link-row';
+      row.style.cssText = 'display:grid;grid-template-columns:160px 1fr auto;gap:6px;align-items:center';
+      row.innerHTML =
+        '<input class="p-link-label" list="link-label-presets" placeholder="Nama Link (e.g. Link Sumber)" style="margin:0" value="' + String(label || '').replace(/"/g, '&quot;') + '" />' +
+        '<input class="p-link-url" placeholder="https://..." style="margin:0" value="' + String(url || '').replace(/"/g, '&quot;') + '" />' +
+        '<button type="button" class="secondary" onclick="this.parentElement.remove()">×</button>';
+      box.appendChild(row);
+    }
+
     function openNewProjectModal() {
       document.getElementById('mp-title').textContent = 'Add Project (@mijdigital.my)';
       document.getElementById('p-id').value = '';
@@ -398,8 +508,12 @@ export function renderAdminHTML() {
       document.getElementById('p-solution').value = '';
       document.getElementById('p-metric').value = '';
       document.getElementById('p-url').value = 'https://mijdigital.my';
-      document.getElementById('p-image').value = '';
-      document.getElementById('p-file').value = '';
+      document.getElementById('p-files').value = '';
+      document.getElementById('p-media-url-add').value = '';
+      projectMediaDraft = [];
+      renderProjectMediaList();
+      document.getElementById('p-links-list').innerHTML = '';
+      addProjectLinkRow('Link Sumber', '');
       openModal('modal-project');
     }
 
@@ -414,8 +528,18 @@ export function renderAdminHTML() {
       document.getElementById('p-solution').value = p.solution_summary || '';
       document.getElementById('p-metric').value = p.result_metric || '';
       document.getElementById('p-url').value = p.live_url || 'https://mijdigital.my';
-      document.getElementById('p-image').value = p.image_url || '';
-      document.getElementById('p-file').value = '';
+      document.getElementById('p-files').value = '';
+      document.getElementById('p-media-url-add').value = '';
+      projectMediaDraft = Array.isArray(p.media_urls) ? p.media_urls.map(m => ({ ...m })) : [];
+      if (projectMediaDraft.length === 0 && p.image_url) {
+        projectMediaDraft.push({ url: p.image_url, type: /\\.(mp4|mov|webm|m4v)(\\?|$)/i.test(p.image_url) ? 'video' : 'image', name: '' });
+      }
+      renderProjectMediaList();
+      const linksBox = document.getElementById('p-links-list');
+      linksBox.innerHTML = '';
+      const existingLinks = Array.isArray(p.links) ? p.links : [];
+      if (existingLinks.length === 0) addProjectLinkRow('Link Sumber', '');
+      else existingLinks.forEach(l => addProjectLinkRow(l.label || '', l.url || ''));
       openModal('modal-project');
     }
 
@@ -493,6 +617,7 @@ export function renderAdminHTML() {
         }
         if (tabs.includes('youtube')) tasks.push(loadYouTube());
         if (tabs.includes('tiktok')) tasks.push(loadTikTok());
+        if (tabs.includes('fb_reels')) tasks.push(loadFbReels());
         if (tabs.includes('logs')) tasks.push(loadLogs());
         await Promise.all(tasks);
       } catch (e) {
@@ -562,7 +687,7 @@ export function renderAdminHTML() {
     }
 
     function switchTab(name) {
-      ['projects', 'contents', 'jadwal', 'analitik', 'youtube', 'tiktok', 'logs'].forEach(t => {
+      ['projects', 'contents', 'jadwal', 'analitik', 'youtube', 'tiktok', 'fb_reels', 'instagram', 'chainasia', 'logs'].forEach(t => {
         document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
       });
       document.querySelectorAll('.nav-btn').forEach(b => {
@@ -581,7 +706,7 @@ export function renderAdminHTML() {
         document.getElementById('app-view').classList.remove('hidden');
         applyNavMode(localStorage.getItem(MODE_KEY) || 'tab');
         document.getElementById('myt-clock').textContent = status.mytNow + ' • UTM 24/7 Engine (8 Active Accounts incl. YT)';
-        await Promise.all([loadPushedProjects(), loadContents(), loadCalendar(), loadAnalytics(status), loadYouTube(), loadTikTok(), loadLogs()]);
+        await Promise.all([loadPushedProjects(), loadContents(), loadCalendar(), loadAnalytics(status), loadYouTube(), loadTikTok(), loadFbReels(), loadInstagram(), loadChainAsia(), loadLogs()]);
         connectRealtime();
       } catch (e) {
         if (e.message !== 'Unauthorized') toast(e.message);
@@ -632,15 +757,31 @@ export function renderAdminHTML() {
       btn.disabled = true;
       setLoading(true, editId ? 'Saving project changes...' : 'Uploading & scheduling AI draft...');
       try {
-        let imageUrl = document.getElementById('p-image').value.trim();
-        const fileInput = document.getElementById('p-file');
-        if (fileInput.files.length > 0) {
-          setLoading(true, 'Uploading project image...');
-          const fd = new FormData();
-          fd.append('file', fileInput.files[0]);
-          const up = await api('/api/upload', { method: 'POST', body: fd });
-          imageUrl = up.url;
+        const mediaList = [];
+        for (let i = 0; i < projectMediaDraft.length; i++) {
+          const item = projectMediaDraft[i];
+          if (item.file) {
+            setLoading(true, 'Uploading project file ' + (i + 1) + '/' + projectMediaDraft.length + '...');
+            const fd = new FormData();
+            fd.append('file', item.file);
+            const up = await api('/api/upload', { method: 'POST', body: fd });
+            mediaList.push({ url: up.url, type: item.type, name: item.name });
+          } else if (item.url) {
+            mediaList.push({ url: item.url, type: item.type, name: item.name || '' });
+          }
         }
+        const pendingUrl = (document.getElementById('p-media-url-add')?.value || '').trim();
+        if (pendingUrl) {
+          const isVid = /\\.(mp4|mov|webm|m4v)(\\?|$)/i.test(pendingUrl);
+          mediaList.push({ url: pendingUrl, type: isVid ? 'video' : 'image', name: '' });
+        }
+        const links = [];
+        document.querySelectorAll('#p-links-list .p-link-row').forEach(row => {
+          const label = row.querySelector('.p-link-label')?.value?.trim() || 'Link';
+          const url = row.querySelector('.p-link-url')?.value?.trim() || '';
+          if (url) links.push({ label, url });
+        });
+        const primaryImage = (mediaList.find(m => m.type === 'image')?.url || mediaList[0]?.url || '');
         const payload = {
           name: document.getElementById('p-name').value,
           client_type: document.getElementById('p-client').value,
@@ -648,7 +789,9 @@ export function renderAdminHTML() {
           solution_summary: document.getElementById('p-solution').value,
           result_metric: document.getElementById('p-metric').value,
           live_url: document.getElementById('p-url').value,
-          image_url: imageUrl,
+          image_url: primaryImage,
+          media_urls: mediaList,
+          links,
         };
         if (editId) {
           await api('/api/projects/' + editId, { method: 'PATCH', body: JSON.stringify(payload) });
@@ -669,14 +812,84 @@ export function renderAdminHTML() {
       }
     }
 
+    let contentMediaDraft = [];
+
+    function renderContentMediaList() {
+      const box = document.getElementById('c-media-list');
+      if (!box) return;
+      if (contentMediaDraft.length === 0) {
+        box.innerHTML = '<div class="subtitle">No media attached yet.</div>';
+        return;
+      }
+      box.innerHTML = contentMediaDraft.map((m, idx) => {
+        const safeUrl = String(m.url || '').replace(/"/g, '&quot;');
+        const preview = m.type === 'video'
+          ? '<video src="' + safeUrl + '" style="width:110px;height:74px;object-fit:cover;border-radius:4px;background:#000" muted controls></video>'
+          : '<img src="' + safeUrl + '" style="width:110px;height:74px;object-fit:cover;border-radius:4px" />';
+        return '<div style="position:relative;border:1px solid var(--border);border-radius:6px;padding:4px;background:var(--surface-2)">' +
+          preview +
+          '<div style="font-size:0.68rem;color:var(--muted);max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (m.type === 'video' ? 'VIDEO' : 'IMG') + (m.name ? ' • ' + String(m.name).replace(/</g, '&lt;') : '') + '</div>' +
+          '<button type="button" class="secondary" style="position:absolute;top:2px;right:2px;padding:1px 6px;font-size:0.7rem" onclick="removeContentMedia(' + idx + ')">×</button>' +
+        '</div>';
+      }).join('');
+    }
+
+    function onContentFilesSelected(input) {
+      if (!input || !input.files || input.files.length === 0) return;
+      for (let i = 0; i < input.files.length; i++) {
+        const f = input.files[i];
+        const isVid = f.type.startsWith('video/') || /\\.(mp4|mov|webm|m4v)$/i.test(f.name);
+        contentMediaDraft.push({
+          file: f,
+          url: URL.createObjectURL(f),
+          type: isVid ? 'video' : 'image',
+          name: f.name,
+        });
+      }
+      input.value = '';
+      renderContentMediaList();
+    }
+
+    function removeContentMedia(idx) {
+      contentMediaDraft.splice(idx, 1);
+      renderContentMediaList();
+    }
+
+    function addContentMediaUrl() {
+      const inp = document.getElementById('c-media-url-add');
+      const u = (inp?.value || '').trim();
+      if (!u) return;
+      const isVid = /\\.(mp4|mov|webm|m4v)(\\?|$)/i.test(u);
+      contentMediaDraft.push({ url: u, type: isVid ? 'video' : 'image', name: u.split('/').pop()?.slice(0, 24) || '' });
+      inp.value = '';
+      renderContentMediaList();
+    }
+
+    function addContentLinkRow(label = '', url = '') {
+      const box = document.getElementById('c-links-list');
+      if (!box) return;
+      const row = document.createElement('div');
+      row.className = 'c-link-row';
+      row.style.cssText = 'display:grid;grid-template-columns:160px 1fr auto;gap:6px;align-items:center';
+      row.innerHTML =
+        '<input class="c-link-label" list="link-label-presets" placeholder="Nama Link (e.g. Link Sumber)" style="margin:0" value="' + String(label || '').replace(/"/g, '&quot;') + '" />' +
+        '<input class="c-link-url" placeholder="https://..." style="margin:0" value="' + String(url || '').replace(/"/g, '&quot;') + '" />' +
+        '<button type="button" class="secondary" onclick="this.parentElement.remove()">×</button>';
+      box.appendChild(row);
+    }
+
     function openNewContentModal() {
-      document.getElementById('mc-title').textContent = 'Add Content Photo';
+      document.getElementById('mc-title').textContent = 'Add Content (Multi File/Video & Links)';
       document.getElementById('c-id').value = '';
       document.getElementById('c-title').value = '';
       document.getElementById('c-cat').value = 'business_system';
       document.getElementById('c-desc').value = '';
-      document.getElementById('c-image').value = '';
-      document.getElementById('c-file').value = '';
+      document.getElementById('c-files').value = '';
+      document.getElementById('c-media-url-add').value = '';
+      contentMediaDraft = [];
+      renderContentMediaList();
+      document.getElementById('c-links-list').innerHTML = '';
+      addContentLinkRow('Link Sumber', '');
       openModal('modal-content');
     }
 
@@ -688,8 +901,18 @@ export function renderAdminHTML() {
       document.getElementById('c-title').value = c.title || '';
       document.getElementById('c-cat').value = c.category || 'general';
       document.getElementById('c-desc').value = c.description || '';
-      document.getElementById('c-image').value = c.image_url || '';
-      document.getElementById('c-file').value = '';
+      document.getElementById('c-files').value = '';
+      document.getElementById('c-media-url-add').value = '';
+      contentMediaDraft = Array.isArray(c.media_urls) ? c.media_urls.map(m => ({ ...m })) : [];
+      if (contentMediaDraft.length === 0 && c.image_url) {
+        contentMediaDraft.push({ url: c.image_url, type: /\\.(mp4|mov|webm|m4v)(\\?|$)/i.test(c.image_url) ? 'video' : 'image', name: '' });
+      }
+      renderContentMediaList();
+      const linksBox = document.getElementById('c-links-list');
+      linksBox.innerHTML = '';
+      const existingLinks = Array.isArray(c.links) ? c.links : [];
+      if (existingLinks.length === 0) addContentLinkRow('Link Sumber', '');
+      else existingLinks.forEach(l => addContentLinkRow(l.label || '', l.url || ''));
       openModal('modal-content');
     }
 
@@ -700,28 +923,43 @@ export function renderAdminHTML() {
       const toolbar = \`
         <div class="card toolbar">
           <div>
-            <b>Content Bank (Photos & Info)</b>
-            <span class="subtitle" style="margin-left:8px">Total: <b>\${items.length}</b> (Used automatically for Google Business & updates)</span>
+            <b>Content Bank (Photos, Videos &amp; Links)</b>
+            <span class="subtitle" style="margin-left:8px">Total: <b>\${items.length}</b> (Diproses AI untuk ide &amp; postingan)</span>
           </div>
           <button onclick="openNewContentModal()">Add</button>
         </div>
       \`;
       document.getElementById('tab-contents').innerHTML = toolbar + (items.length === 0
-        ? '<div class="card">No content photos yet. Click <b>Add</b> above.</div>'
-        : '<div class="queue-grid">' + items.map(c => \`
-            <div class="card">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-                <b>#\${c.id} \${c.title}</b>
-                <div class="actions">
-                  <span class="badge badge-INFO">Used: \${c.used_count}</span>
-                  <button class="secondary" onclick="openEditContentModal(\${c.id})">Edit</button>
-                  <button class="secondary" onclick="deleteContent(\${c.id})">Delete</button>
+        ? '<div class="card">No content yet. Click <b>Add</b> above.</div>'
+        : '<div class="queue-grid">' + items.map(c => {
+            const mediaList = Array.isArray(c.media_urls) && c.media_urls.length > 0
+              ? c.media_urls
+              : (c.image_url ? [{ url: c.image_url, type: /\\.(mp4|mov|webm|m4v)(\\?|$)/i.test(c.image_url) ? 'video' : 'image' }] : []);
+            const mediaHtml = mediaList.length === 0 ? '' : '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">' + mediaList.map(m =>
+              m.type === 'video'
+                ? '<video class="preview" src="' + m.url + '" controls muted style="max-height:160px;width:auto;max-width:100%;border-radius:6px;background:#000"></video>'
+                : '<img class="preview" src="' + m.url + '" style="max-height:160px;width:auto;max-width:100%;object-fit:cover" />'
+            ).join('') + '</div>';
+            const linksList = Array.isArray(c.links) ? c.links : [];
+            const linksHtml = linksList.length === 0 ? '' : '<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">' + linksList.map(l =>
+              '<a href="' + String(l.url).replace(/"/g, '&quot;') + '" target="_blank" class="badge badge-INFO" style="text-decoration:none"><b>' + String(l.label || 'Link').replace(/</g, '&lt;') + ':</b>&nbsp;' + String(l.url).slice(0, 34).replace(/</g, '&lt;') + '</a>'
+            ).join('') + '</div>';
+            return \`
+              <div class="card">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                  <b>#\${c.id} \${String(c.title).replace(/</g, '&lt;')}</b>
+                  <div class="actions">
+                    <span class="badge badge-INFO">Used: \${c.used_count}</span>
+                    <button class="secondary" onclick="openEditContentModal(\${c.id})">Edit</button>
+                    <button class="secondary" onclick="deleteContent(\${c.id})">Delete</button>
+                  </div>
                 </div>
+                <div class="subtitle" style="margin:4px 0">\${c.category} • \${String(c.description).replace(/</g, '&lt;')}</div>
+                \${linksHtml}
+                \${mediaHtml}
               </div>
-              <div class="subtitle" style="margin:4px 0">\${c.category} • \${c.description}</div>
-              \${c.image_url ? '<img class="preview" src="' + c.image_url + '" />' : ''}
-            </div>
-          \`).join('') + '</div>');
+            \`;
+          }).join('') + '</div>');
     }
 
     async function saveContent() {
@@ -730,20 +968,38 @@ export function renderAdminHTML() {
       btn.disabled = true;
       setLoading(true, 'Saving content...');
       try {
-        let imageUrl = document.getElementById('c-image').value.trim();
-        const fileInput = document.getElementById('c-file');
-        if (fileInput.files.length > 0) {
-          setLoading(true, 'Uploading photo...');
-          const fd = new FormData();
-          fd.append('file', fileInput.files[0]);
-          const up = await api('/api/upload', { method: 'POST', body: fd });
-          imageUrl = up.url;
+        const mediaList = [];
+        for (let i = 0; i < contentMediaDraft.length; i++) {
+          const item = contentMediaDraft[i];
+          if (item.file) {
+            setLoading(true, 'Uploading file ' + (i + 1) + '/' + contentMediaDraft.length + '...');
+            const fd = new FormData();
+            fd.append('file', item.file);
+            const up = await api('/api/upload', { method: 'POST', body: fd });
+            mediaList.push({ url: up.url, type: item.type, name: item.name });
+          } else if (item.url) {
+            mediaList.push({ url: item.url, type: item.type, name: item.name || '' });
+          }
         }
+        const pendingUrl = (document.getElementById('c-media-url-add')?.value || '').trim();
+        if (pendingUrl) {
+          const isVid = /\\.(mp4|mov|webm|m4v)(\\?|$)/i.test(pendingUrl);
+          mediaList.push({ url: pendingUrl, type: isVid ? 'video' : 'image', name: '' });
+        }
+        const links = [];
+        document.querySelectorAll('#c-links-list .c-link-row').forEach(row => {
+          const label = row.querySelector('.c-link-label')?.value?.trim() || 'Link';
+          const url = row.querySelector('.c-link-url')?.value?.trim() || '';
+          if (url) links.push({ label, url });
+        });
+        const primaryImage = (mediaList.find(m => m.type === 'image')?.url || mediaList[0]?.url || '');
         const payload = {
           title: document.getElementById('c-title').value,
           category: document.getElementById('c-cat').value,
           description: document.getElementById('c-desc').value,
-          image_url: imageUrl,
+          image_url: primaryImage,
+          media_urls: mediaList,
+          links,
         };
         if (editId) {
           await api('/api/contents/' + editId, { method: 'PATCH', body: JSON.stringify(payload) });
@@ -934,6 +1190,59 @@ export function renderAdminHTML() {
             \`;
           }).join('') + '</div>';
 
+      const igAn = an.igAnalytics || { summary: [], topPosts: [] };
+      const igSummaryHtml = (igAn.summary || []).length === 0
+        ? '<div class="subtitle">Belum ada data analitik Instagram tersinkron.</div>'
+        : '<div class="grid-2" style="margin-bottom:10px">' + igAn.summary.map(s => {
+            const label = s.account_role === 'ig_chainasia' ? '@chainasiaconnect.co.id' : '@mijdigital2026';
+            return \`
+              <div class="card" style="background:var(--surface-2);margin:0">
+                <b>\${label}</b> <span class="subtitle">(\${s.posts} published)</span>
+                <div class="subtitle" style="margin-top:4px">
+                  Reach: <b>\${s.reach}</b> • Views: <b>\${s.views}</b> • Impressions: <b>\${s.impressions}</b><br/>
+                  Likes: <b>\${s.likes}</b> • Comments: <b>\${s.comments}</b> • Saves: <b>\${s.saves}</b> • Shares: <b>\${s.shares}</b> • Follows: <b>\${s.follows}</b>
+                </div>
+              </div>
+            \`;
+          }).join('') + '</div>';
+
+      const igTopPostsHtml = (igAn.topPosts || []).length === 0
+        ? ''
+        : '<div style="margin-top:8px"><b style="font-size:0.85rem">Top Published IG Posts (Zernio)</b>' + igAn.topPosts.map(p => {
+            const label = p.account_role === 'ig_chainasia' ? '@chainasiaconnect.co.id' : '@mijdigital2026';
+            return \`
+              <div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:0.8rem">
+                <div style="display:flex;justify-content:space-between;gap:8px">
+                  <span><span class="badge badge-\${p.account_role}">\${label}</span> <b>\${String(p.title || '').replace(/</g, '&lt;')}</b></span>
+                  <span class="subtitle">Score: <b>\${p.traffic_score}</b></span>
+                </div>
+                <div class="subtitle">Reach: \${p.reach} • Views: \${p.views} • Likes: \${p.likes} • Saves: \${p.saves} • Shares: \${p.shares}</div>
+              </div>
+            \`;
+          }).join('') + '</div>';
+
+      const igAnalyticsCard = '<div class="card"><b>Instagram Zernio Analytics (MIJ & ChainAsia)</b><div class="subtitle" style="margin-bottom:8px">Metrik real-time per postingan dari Zernio API</div>' + igSummaryHtml + igTopPostsHtml + '</div>';
+
+      const fbSplit = an.fbPostVsReels || [];
+      const maxFbSplit = Math.max(1, ...fbSplit.map(d => Math.max(d.postCount || 0, d.reelsCount || 0)));
+      const fbSplitChart = fbSplit.length === 0
+        ? '<div class="subtitle">Belum ada data FB Post atau FB Reels bulan ini.</div>'
+        : '<div style="display:flex;align-items:flex-end;gap:10px;height:130px;padding-top:12px;overflow-x:auto">' + fbSplit.map(d => {
+            const hp = d.postCount > 0 ? Math.max(8, Math.round((d.postCount / maxFbSplit) * 90)) : 2;
+            const hr = d.reelsCount > 0 ? Math.max(8, Math.round((d.reelsCount / maxFbSplit) * 90)) : 2;
+            return \`
+              <div style="display:flex;flex-direction:column;align-items:center;min-width:34px" title="\${d.date}: \${d.postCount} Post, \${d.reelsCount} Reels">
+                <div style="font-size:0.68rem;color:var(--muted)">\${d.postCount}/\${d.reelsCount}</div>
+                <div style="display:flex;align-items:flex-end;gap:3px;height:95px">
+                  <div style="width:12px;height:\${hp}px;background:#64748b;border-radius:3px 3px 0 0" title="FB Post: \${d.postCount}"></div>
+                  <div style="width:12px;height:\${hr}px;background:#2563eb;border-radius:3px 3px 0 0" title="FB Reels: \${d.reelsCount}"></div>
+                </div>
+                <div style="font-size:0.68rem;color:var(--muted);margin-top:3px">\${d.date.slice(8)}</div>
+              </div>
+            \`;
+          }).join('') + '</div>';
+      const fbSplitCard = '<div class="card"><b>FB Page: Feed Post vs Reels (' + ym + ')</b><div class="subtitle" style="margin-bottom:6px">Abu-abu: FB Post (fb_main) • Biru: FB Reels (fb_reels)</div>' + fbSplitChart + '</div>';
+
       document.getElementById('tab-analitik').innerHTML =
         summaryHtml +
         accountCardsHtml +
@@ -941,7 +1250,32 @@ export function renderAdminHTML() {
           '<div class="card"><b>Posts per Account</b><div class="subtitle" style="margin-bottom:10px">Green: Sent • Blue: Scheduled • Red: Error</div>' + accBars + '</div>' +
           '<div class="card"><b>Daily Activity (' + ym + ')</b><div class="subtitle" style="margin-bottom:6px">Posts per date (MYT)</div>' + dayBars + '</div>' +
         '</div>' +
-        '<div class="card subtitle">Buffer API Note: Account connection status, delivery state (SENT/ERROR), and timestamps are synced live from Buffer API. Post views/likes require the <code>insights:read</code> scope.</div>';
+        fbSplitCard +
+        igAnalyticsCard +
+        '<div class="card subtitle">Buffer & Zernio API Note: Delivery state is synced from Buffer API, while Instagram reach/views/likes/saves/shares are synced live from Zernio API.</div>';
+    }
+
+    async function loadFbReels() {
+      try {
+        const res = await api('/api/fb-reels');
+        const ideas = res.ideas || [];
+        const jobs = res.jobs || [];
+        const topCard = '<div class="card"><div class="row-between"><div><h3 style="margin:0">Facebook Page Reels Studio (MIJ Digital)</h3><div class="subtitle">Isolated Idea Producer + Poster • Target: ' + res.todayCount + '/' + res.maxPerDay + ' Reels hari ini • Stok READY: <b>' + res.readyStock + '</b> • Ide NEW: <b>' + res.newIdeas + '</b></div></div></div></div>';
+
+        const jobsHtml = '<div class="card"><h3 style="margin-top:0">FB Reels Queue & Published (' + jobs.length + ')</h3>' + (jobs.length === 0 ? '<div class="subtitle">Belum ada video FB Reels.</div>' : jobs.map(j => {
+          const badgeCls = j.status === 'PUBLISHED' ? 'PUBLISHED' : (j.status === 'SCHEDULED' ? 'SCHEDULED' : (j.status === 'PUBLISH_FAILED' || j.status === 'FAILED' ? 'ERROR' : 'APPROVED'));
+          const badge = '<span class="badge badge-' + badgeCls + '">' + j.status + '</span>';
+          const timeMYT = j.updated_at ? new Date(j.updated_at + 'Z').toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur' }) : '';
+          const errHtml = j.error_message ? '<div style="color:var(--danger);font-size:0.8rem;margin-top:4px">' + String(j.error_message).replace(/</g, '&lt;') + '</div>' : '';
+          return '<div class="card" style="background:var(--surface-2);margin-bottom:8px"><div class="row-between"><div><span class="badge badge-fb_reels">' + j.category + '</span> <b>' + String(j.header_sub || '').replace(/</g, '&lt;') + '</b> ' + badge + '<div class="subtitle">Pixabay: ' + (j.pixabay_video_id || '-') + ' • ' + Math.round(j.duration_sec) + 's • ' + timeMYT + (j.fb_post_id ? ' • Buffer ID: ' + j.fb_post_id : '') + '</div></div><div class="actions"><a href="' + j.video_url + '" target="_blank"><button class="secondary">Watch</button></a></div></div>' + errHtml + '<div style="font-size:0.82rem;margin-top:6px;white-space:pre-wrap;color:var(--muted)">' + String(j.caption_text || '').replace(/</g, '&lt;') + '</div></div>';
+        }).join('')) + '</div>';
+
+        const ideasHtml = '<div class="card"><h3 style="margin-top:0">FB Reels Idea Pool (' + ideas.length + ')</h3>' + (ideas.length === 0 ? '<div class="subtitle">Belum ada ide di antrian.</div>' : ideas.map(i => '<div style="padding:8px 0;border-bottom:1px solid var(--border)"><span class="badge badge-INFO">' + i.status + '</span> <span class="badge badge-fb_reels">' + i.category + '</span> <b>' + String(i.header_sub || '').replace(/</g, '&lt;') + '</b></div>').join('')) + '</div>';
+
+        document.getElementById('tab-fb_reels').innerHTML = topCard + jobsHtml + ideasHtml;
+      } catch (e) {
+        document.getElementById('tab-fb_reels').innerHTML = '<div class="card">Error loading FB Reels tab: ' + e.message + '</div>';
+      }
     }
 
     async function loadYouTube() {
@@ -971,8 +1305,8 @@ export function renderAdminHTML() {
     async function loadTikTok() {
       try {
         const [ideasRes, jobsRes] = await Promise.all([api('/api/video/ideas'), api('/api/video/jobs')]);
-        const ideas = ideasRes.items || [];
-        const jobs = jobsRes.items || [];
+        const ideas = (ideasRes.items || []).filter(i => i.style_id !== 'b9-whiteboard-long');
+        const jobs = (jobsRes.items || []).filter(j => j.style_id !== 'b9-whiteboard-long' && j.tiktok_status !== 'SKIPPED_LONG');
         const topCard = '<div class="card"><div class="row-between"><div><h3 style="margin:0">TikTok Studio (MIJ Digital)</h3><div class="subtitle">MoneyPrinterTurbo (Pixabay HD + Groq) • B2B Soft-Hook • Status: <b style="color:#16a34a">ACTIVE (Auto-Post 3x/hari)</b></div></div></div></div>';
 
         const jobsHtml = '<div class="card"><h3 style="margin-top:0">TikTok Video Queue (' + jobs.length + ')</h3>' + (jobs.length === 0 ? '<div class="subtitle">No TikTok videos yet.</div>' : jobs.map(j => {
@@ -988,6 +1322,186 @@ export function renderAdminHTML() {
         document.getElementById('tab-tiktok').innerHTML = topCard + jobsHtml + ideasHtml;
       } catch (e) {
         document.getElementById('tab-tiktok').innerHTML = '<div class="card">Error loading TikTok tab: ' + e.message + '</div>';
+      }
+    }
+
+    async function generateIgPost(publishNow = false) {
+      const topic = document.getElementById('ig-topic')?.value?.trim() || '';
+      const engine = document.getElementById('ig-engine')?.value || 'carousel-factory';
+      const postType = document.getElementById('ig-type')?.value || 'carousel';
+      const themeStyle = document.getElementById('ig-theme')?.value || '';
+      setLoading(true, 'Generating Instagram ' + (postType === 'photo' ? 'Photo' : 'Slide Carousel') + ' (' + engine + ')...');
+      try {
+        const res = await api('/api/ig/generate', {
+          method: 'POST',
+          body: JSON.stringify({ engine, postType, topic, themeStyle, publishNow })
+        });
+        toast('IG ' + res.postType + ' created (' + res.slideCount + ' images)!');
+        await loadInstagram();
+      } catch (e) {
+        toast('IG error: ' + e.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function generateIgNews(publishNow = false) {
+      setLoading(true, 'Fetching top Malaysia Tech News & rendering Carousel...');
+      try {
+        const res = await api('/api/ig/news/generate', {
+          method: 'POST',
+          body: JSON.stringify({ publishNow, skipDuplicateCheck: true })
+        });
+        toast('News Carousel created (' + (res.slideCount || 5) + ' slides): ' + (res.title || ''));
+        await loadInstagram();
+      } catch (e) {
+        toast('News IG error: ' + e.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function publishIgJob(jobId) {
+      setLoading(true, 'Publishing IG Job #' + jobId + ' to Buffer...');
+      try {
+        const res = await api('/api/ig/publish', {
+          method: 'POST',
+          body: JSON.stringify({ jobId })
+        });
+        toast('Published to Instagram (@mijdigital2026)! Buffer ID: ' + (res.bufferPostId || '-'));
+        await loadInstagram();
+      } catch (e) {
+        toast('Publish error: ' + e.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function loadInstagram() {
+      try {
+        const [jobsRes, ideasRes] = await Promise.all([api('/api/ig/jobs'), api('/api/ig/ideas')]);
+        const jobs = jobsRes.items || [];
+        const ideas = ideasRes.items || [];
+        const errCount = jobs.filter(j => j.status === 'PUBLISH_FAILED' || j.status === 'FAILED').length;
+        const topCard = \`
+          <div class="card toolbar">
+            <div>
+              <b>Instagram Engine Logs (MIJ & ChainAsia)</b>
+              <span class="subtitle" style="margin-left:8px">Total: <b>\${jobs.length}</b> • Errors: <b>\${errCount}</b> (Visuals available in Calendar)</span>
+            </div>
+          </div>
+        \`;
+        const jobsHtml = jobs.length === 0
+          ? '<div class="card subtitle">No Instagram posts logged yet.</div>'
+          : jobs.map(j => {
+              const isErr = j.status === 'PUBLISH_FAILED' || j.status === 'FAILED';
+              const isSent = j.status === 'PUBLISHED';
+              const badgeCls = isErr ? 'ERROR' : (isSent ? 'SENT' : (j.status === 'SCHEDULED' ? 'SCHEDULED' : 'INFO'));
+              const roleLabel = j.account_role === 'ig_chainasia' ? '@chainasiaconnect.co.id' : '@mijdigital2026';
+              const errLine = j.error_message ? '<div style="color:#dc2626;font-size:0.76rem;margin-top:3px">Error: ' + String(j.error_message).replace(/</g, '&lt;') + '</div>' : '';
+              const metricsLine = (j.reach || j.views || j.likes || j.saves || j.traffic_score)
+                ? \` • Reach: \${j.reach || 0} • Views: \${j.views || 0} • Likes: \${j.likes || 0} • Saves: \${j.saves || 0} • Score: \${j.traffic_score || 0}\`
+                : '';
+              return \`
+                <div class="card \${isErr ? 'log-error' : ''}" style="margin-bottom:6px;padding:8px 10px">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+                    <div>
+                      <span class="badge badge-\${badgeCls}">\${j.status}</span>
+                      <b style="margin-left:6px">\${String(j.title || '').replace(/</g, '&lt;')}</b>
+                      <span class="subtitle">(\${roleLabel} • \${String(j.post_type || '').toUpperCase()})</span>
+                    </div>
+                    <span class="subtitle">\${j.updated_myt || j.created_myt || ''} MYT</span>
+                  </div>
+                  <div class="subtitle" style="margin-top:4px">Theme: \${j.theme_style || '-'}\${j.buffer_post_id ? ' • Buffer: ' + j.buffer_post_id : ''}\${metricsLine}</div>
+                  \${errLine}
+                </div>
+              \`;
+            }).join('');
+        const ideasHtml = '<div class="card" style="margin-top:10px"><h3 style="margin-top:0">Instagram Ideas (' + ideas.length + ')</h3>' + (ideas.length === 0
+          ? '<div class="subtitle">No ideas yet.</div>'
+          : ideas.map(i => '<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:0.82rem"><div class="row-between"><span><span class="badge">' + (i.account_role === 'ig_chainasia' ? 'ChainAsia' : 'MIJ') + '</span> <b>' + (i.theme || '').replace(/</g, '&lt;') + '</b></span><span class="badge">' + i.post_type + ' · ' + i.status + '</span></div><div class="subtitle">' + (i.hook || '').replace(/</g, '&lt;') + '</div></div>').join('')) + '</div>';
+        document.getElementById('tab-instagram').innerHTML = topCard + jobsHtml + ideasHtml;
+      } catch (e) {
+        document.getElementById('tab-instagram').innerHTML = '<div class="card">Error loading Instagram tab: ' + e.message + '</div>';
+      }
+    }
+
+    async function generateCaPost(publishNow = false) {
+      const topic = document.getElementById('ca-topic')?.value?.trim() || '';
+      const engine = document.getElementById('ca-engine')?.value || 'carousel-factory';
+      const postType = document.getElementById('ca-type')?.value || 'carousel';
+      setLoading(true, 'Generating ChainAsia IG...');
+      try {
+        const res = await api('/api/chainasia/generate', {
+          method: 'POST',
+          body: JSON.stringify({ engine, postType, topic, themeStyle: 'emerald-ink', publishNow })
+        });
+        toast('ChainAsia IG created (' + res.slideCount + ' slides)!');
+        await loadChainAsia();
+      } catch (e) { toast('ChainAsia error: ' + e.message); }
+      finally { setLoading(false); }
+    }
+
+    async function generateCaResearch(publishNow = false) {
+      setLoading(true, 'Checking Google Alert (research international)...');
+      try {
+        const res = await api('/api/chainasia/news/generate', { method: 'POST', body: JSON.stringify({ publishNow, skipDuplicateCheck: true }) });
+        toast('Research Carousel created: ' + (res.title || ''));
+        await loadChainAsia();
+      } catch (e) { toast('Research Alert: ' + e.message); }
+      finally { setLoading(false); }
+    }
+
+    async function publishCaJob(jobId) {
+      setLoading(true, 'Publishing ChainAsia Job #' + jobId + '...');
+      try {
+        const res = await api('/api/chainasia/publish', { method: 'POST', body: JSON.stringify({ jobId }) });
+        toast('Published to @chainasiaconnect.co.id! Buffer: ' + (res.bufferPostId || '-'));
+        await loadChainAsia();
+      } catch (e) { toast('Publish error: ' + e.message); }
+      finally { setLoading(false); }
+    }
+
+    async function loadChainAsia() {
+      try {
+        const [jobsRes, ideasRes] = await Promise.all([api('/api/chainasia/jobs'), api('/api/chainasia/ideas')]);
+        const jobs = jobsRes.items || [];
+        const ideas = ideasRes.items || [];
+        const errCount = jobs.filter(j => j.status === 'PUBLISH_FAILED' || j.status === 'FAILED').length;
+        const topCard = \`
+          <div class="card toolbar">
+            <div>
+              <b>ChainAsia IG Engine Logs (@chainasiaconnect.co.id)</b>
+              <span class="subtitle" style="margin-left:8px">Total: <b>\${jobs.length}</b> • Errors: <b>\${errCount}</b> (Visuals available in Calendar)</span>
+            </div>
+          </div>
+        \`;
+        const jobsHtml = jobs.length === 0
+          ? '<div class="card subtitle">No ChainAsia IG posts logged yet.</div>'
+          : jobs.map(j => {
+              const isErr = j.status === 'PUBLISH_FAILED' || j.status === 'FAILED';
+              const isSent = j.status === 'PUBLISHED';
+              const badgeCls = isErr ? 'ERROR' : (isSent ? 'SENT' : (j.status === 'SCHEDULED' ? 'SCHEDULED' : 'INFO'));
+              const errLine = j.error_message ? '<div style="color:#dc2626;font-size:0.76rem;margin-top:3px">Error: ' + String(j.error_message).replace(/</g, '&lt;') + '</div>' : '';
+              return \`
+                <div class="card \${isErr ? 'log-error' : ''}" style="margin-bottom:6px;padding:8px 10px">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+                    <div>
+                      <span class="badge badge-\${badgeCls}">\${j.status}</span>
+                      <b style="margin-left:6px">\${String(j.title || '').replace(/</g, '&lt;')}</b>
+                      <span class="subtitle">(@chainasiaconnect.co.id • \${String(j.post_type || '').toUpperCase()})</span>
+                    </div>
+                    <span class="subtitle">\${j.updated_myt || j.created_myt || ''} MYT</span>
+                  </div>
+                  <div class="subtitle" style="margin-top:4px">Theme: \${j.theme_style || '-'}\${j.buffer_post_id ? ' • Buffer: ' + j.buffer_post_id : ''}</div>
+                  \${errLine}
+                </div>
+              \`;
+            }).join('');
+        const ideasHtml = '<div class="card" style="margin-top:10px"><h3 style="margin-top:0">ChainAsia Ideas (' + ideas.length + ')</h3>' + (ideas.length === 0 ? '<div class="subtitle">No ideas yet.</div>' : ideas.map(i => '<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:0.82rem"><div class="row-between"><b>' + (i.theme || '').replace(/</g, '&lt;') + '</b><span class="badge">' + i.post_type + ' · ' + i.status + '</span></div></div>').join('')) + '</div>';
+        document.getElementById('tab-chainasia').innerHTML = topCard + jobsHtml + ideasHtml;
+      } catch (e) {
+        document.getElementById('tab-chainasia').innerHTML = '<div class="card">Error loading ChainAsia IG tab: ' + e.message + '</div>';
       }
     }
 

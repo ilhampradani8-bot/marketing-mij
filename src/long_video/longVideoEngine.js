@@ -10,6 +10,7 @@ const MEDIA_DIR = path.resolve('data/media');
 const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || 'https://marketing-mij.chainasiaconnect.co.id').replace(/\/$/, '');
 import { callGeminiWithRotation } from '../video/geminiClient.js';
 import { generateLongVideoIdea } from './longIdeaEngine.js';
+import { generateAndPrependThumbnail } from './thumbnailGenerator.js';
 
 const execFileAsync = promisify(execFile);
 const B9_PYTHON = '/root/marketing-mij/manim_demo/.venv/bin/python';
@@ -314,6 +315,40 @@ async function expandChaptersToVisualBeats(chapters, geminiApiKey = '') {
  * Mesin Video Panjang YouTube (Terpisah dari Shorts/TikTok).
  * Menghasilkan video 16:9 Whiteboard + suara cewek natural (en-US-AvaMultilingualNeural, rate +0%).
  */
+async function buildRichYouTubeDescription({ idea, chapters, geminiApiKey = '' }) {
+  const chapterSummary = (chapters || [])
+    .map((c, idx) => `${idx + 1}. ${c.heading || c.title || `Part ${idx + 1}`}: ${String(c.narration || '').slice(0, 140)}`)
+    .join('\n');
+
+  const prompt = `Write a rich, SEO-optimized YouTube Video Description (900-1400 characters) for this B2B video by MIJ Digital (Malaysia).
+
+VIDEO TITLE: ${idea.title}
+HOOK ANGLE: ${idea.hookAngle}
+CHAPTERS COVERED:
+${chapterSummary}
+
+FORMAT (plain text, NO markdown bold **):
+- Opening 2-3 punchy sentences summarizing the real operational problem and why it hurts business profit margins.
+- Section "What you will learn in this breakdown:" with 4-5 clear bullet points (use •).
+- Section "Who this is for:" (Malaysian & ASEAN SME founders, clinic/service owners, operations teams).
+- Call to Action: "Explore custom web systems, booking engines, and workflow automation at https://mijdigital.my"
+- 6-8 relevant SEO hashtags at the bottom (e.g. #BusinessAutomation #SMEMalaysia #MIJDigital #WorkflowAutomation #DigitalSystems).`;
+
+  try {
+    const text = await callGeminiWithRotation({ apiKey: geminiApiKey, prompt, json: false, temperature: 0.7 });
+    if (text && text.trim().length >= 300) {
+      return text.trim().slice(0, 4800);
+    }
+  } catch {}
+
+  const bullets = (chapters || [])
+    .slice(0, 5)
+    .map((c, i) => `• ${c.heading || `Key Insight ${i + 1}`}: ${String(c.narration || '').split('. ')[0]}.`)
+    .join('\n');
+
+  return `${idea.title}\n\n${idea.hookAngle}\n\nMany growing Malaysian and ASEAN SMEs hit an invisible ceiling not because of a lack of leads, but because daily operations still depend on manual WhatsApp replies, disconnected spreadsheets, and repetitive admin work.\n\nWhat you will learn in this breakdown:\n${bullets}\n\nWho this is for:\nSME founders, operations managers, clinics, property teams, and service businesses ready to replace manual bottlenecks with reliable digital systems.\n\nExplore custom web systems, automated invoicing, and workflow engines at https://mijdigital.my\n\n#BusinessAutomation #SMEMalaysia #MIJDigital #WorkflowAutomation #ERP #DigitalSystems #Operations`;
+}
+
 export async function generateLongWhiteboardVideo({
   customTopic = '',
   pillar = 'auto',
@@ -357,6 +392,20 @@ export async function generateLongWhiteboardVideo({
     { maxBuffer: 20 * 1024 * 1024 }
   );
 
+  const thumbKey = `${jobId}_thumb.png`;
+  const thumbOutPath = path.join(MEDIA_DIR, thumbKey);
+  try {
+    await generateAndPrependThumbnail({
+      title: idea.title,
+      videoPath: outputMp4Path,
+      thumbOutPath,
+      apiKey: geminiApiKey,
+      holdSec: 0.6,
+    });
+  } catch (thumbErr) {
+    console.warn('[longVideoEngine] Thumbnail prepend skipped:', thumbErr.message);
+  }
+
   let durationSec = 0;
   try {
     const { stdout } = await execFileAsync('ffprobe', [
@@ -367,6 +416,11 @@ export async function generateLongWhiteboardVideo({
 
   const videoUrl = PUBLIC_BASE_URL ? `${PUBLIC_BASE_URL}/media/${mp4Key}` : `/media/${mp4Key}`;
   const watchUrl = PUBLIC_BASE_URL ? `${PUBLIC_BASE_URL}/watch/${mp4Key}` : `/watch/${mp4Key}`;
+  const description = await buildRichYouTubeDescription({
+    idea,
+    chapters: scriptData.chapters,
+    geminiApiKey,
+  });
 
   let bufferPost = null;
   if (publishToYouTube && BUFFER_GBP_TOKEN && CHANNELS.yt_main?.enabled) {
@@ -374,9 +428,10 @@ export async function generateLongWhiteboardVideo({
       token: BUFFER_GBP_TOKEN,
       channelId: CHANNELS.yt_main.channelId,
       service: 'youtube',
-      posts: [`${idea.title}\n\n${idea.hookAngle}\n\nPelajari sistem bisnis custom di https://mijdigital.my`],
+      posts: [description],
       mediaUrl: videoUrl,
       videoTitle: idea.title.slice(0, 95),
+      youtubeType: 'regularVideo',
     });
   }
 
@@ -384,6 +439,7 @@ export async function generateLongWhiteboardVideo({
     ok: true,
     jobId,
     title: idea.title,
+    description,
     chapterCount: scriptData.chapters.length,
     wordCount: fullNarration.split(/\s+/).length,
     durationSec,

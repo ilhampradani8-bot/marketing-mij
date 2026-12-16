@@ -77,7 +77,7 @@ export const CHANNELS = {
     handle: 'MIJ Digital (FB Page)',
     name: 'MIJ Digital (Facebook Page Utama)',
     channelId: '69efa7565c4c051afae62337',
-    allowedDaysMYT: [1, 3, 5], // Senin, Rabu, Jumat
+    allowedDaysMYT: [0, 1, 2, 3, 4, 5, 6], // Setiap hari
     maxPerDay: 2,
     allowMedia: true,
     requireMedia: false,
@@ -122,6 +122,32 @@ export const CHANNELS = {
     requireMedia: true,
     enabled: true,
   },
+  ig_main: {
+    role: 'ig_main',
+    service: 'instagram',
+    tokenEnv: 'BUFFER_IG_TOKEN',
+    handle: '@mijdigital2026 (Instagram)',
+    name: 'MIJ Digital (Instagram Photo & Slide)',
+    channelId: '6b1ff2face80d47a49affc35',
+    allowedDaysMYT: [0, 1, 2, 3, 4, 5, 6],
+    maxPerDay: 2,
+    allowMedia: true,
+    requireMedia: true,
+    enabled: true,
+  },
+  ig_chainasia: {
+    role: 'ig_chainasia',
+    service: 'instagram',
+    tokenEnv: 'BUFFER_IG_TOKEN',
+    handle: '@chainasiaconnect.co.id (Instagram)',
+    name: 'ChainAsia Connect (Instagram Research & Web)',
+    channelId: '6b200c76b77058c040bded82',
+    allowedDaysMYT: [0, 1, 2, 3, 4, 5, 6],
+    maxPerDay: 2,
+    allowMedia: true,
+    requireMedia: true,
+    enabled: true,
+  },
 };
 
 export const ALLOWED_CHANNEL_IDS = new Set(
@@ -138,6 +164,7 @@ export const RULES = {
   MAX_CHARS_TWITTER: 260,
   MAX_CHARS_FACEBOOK: 2000,
   MAX_CHARS_GBP: 1400,
+  MAX_CHARS_INSTAGRAM: 2100,
   JITTER_MIN_MINUTES: 15,
   JITTER_MAX_MINUTES: 75,
 };

@@ -20,6 +20,8 @@ export function initDB() {
       result_metric TEXT DEFAULT '',
       live_url TEXT DEFAULT 'https://mijdigital.my',
       image_url TEXT DEFAULT '',
+      media_urls_json TEXT NOT NULL DEFAULT '[]',
+      links_json TEXT NOT NULL DEFAULT '[]',
       status TEXT NOT NULL DEFAULT 'active',
       is_pushed INTEGER NOT NULL DEFAULT 0,
       pushed_at TEXT DEFAULT NULL,
@@ -89,12 +91,27 @@ export function initDB() {
       title TEXT NOT NULL,
       description TEXT NOT NULL,
       category TEXT NOT NULL DEFAULT 'general',
-      image_url TEXT NOT NULL,
+      image_url TEXT NOT NULL DEFAULT '',
+      media_urls_json TEXT NOT NULL DEFAULT '[]',
+      links_json TEXT NOT NULL DEFAULT '[]',
       used_count INTEGER NOT NULL DEFAULT 0,
       last_used_at TEXT DEFAULT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+
+  try {
+    db.exec("ALTER TABLE media_contents ADD COLUMN media_urls_json TEXT NOT NULL DEFAULT '[]'");
+  } catch {}
+  try {
+    db.exec("ALTER TABLE media_contents ADD COLUMN links_json TEXT NOT NULL DEFAULT '[]'");
+  } catch {}
+  try {
+    db.exec("ALTER TABLE projects ADD COLUMN media_urls_json TEXT NOT NULL DEFAULT '[]'");
+  } catch {}
+  try {
+    db.exec("ALTER TABLE projects ADD COLUMN links_json TEXT NOT NULL DEFAULT '[]'");
+  } catch {}
 
   try {
     db.exec("ALTER TABLE queue ADD COLUMN buffer_status TEXT DEFAULT ''");

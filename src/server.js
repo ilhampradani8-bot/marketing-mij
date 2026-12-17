@@ -1721,6 +1721,7 @@ const server = http.createServer(async (req, res) => {
         .prepare("SELECT status, updated_at AS ts FROM fb_reels_jobs WHERE updated_at >= ?")
         .all(monthStartUTC);
       const fbSplitMap = {};
+      const byDayMap = {};
       for (const fp of fbPostRows) {
         const d = new Date(fp.ts.endsWith('Z') || fp.ts.includes('+') ? fp.ts : fp.ts + 'Z');
         if (Number.isNaN(d.getTime())) continue;
@@ -1742,7 +1743,6 @@ const server = http.createServer(async (req, res) => {
         else if (fr.status === 'SCHEDULED') byDayMap[myt.dateStr].scheduled++;
       }
       const fbPostVsReels = Object.values(fbSplitMap).sort((a, b) => a.date.localeCompare(b.date));
-      const byDayMap = {};
       for (const r of rows) {
         const d = new Date(r.ts.endsWith('Z') || r.ts.includes('+') ? r.ts : r.ts + 'Z');
         if (Number.isNaN(d.getTime())) continue;

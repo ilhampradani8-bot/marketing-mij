@@ -706,8 +706,8 @@ export function renderAdminHTML() {
         document.getElementById('app-view').classList.remove('hidden');
         applyNavMode(localStorage.getItem(MODE_KEY) || 'tab');
         document.getElementById('myt-clock').textContent = status.mytNow + ' • UTM 24/7 Engine (8 Active Accounts incl. YT)';
-        await Promise.all([loadPushedProjects(), loadContents(), loadCalendar(), loadAnalytics(status), loadYouTube(), loadTikTok(), loadFbReels(), loadInstagram(), loadChainAsia(), loadLogs()]);
         connectRealtime();
+        await Promise.allSettled([loadPushedProjects(), loadContents(), loadCalendar(), loadAnalytics(status), loadYouTube(), loadTikTok(), loadFbReels(), loadInstagram(), loadChainAsia(), loadLogs()]);
       } catch (e) {
         if (e.message !== 'Unauthorized') toast(e.message);
       } finally {

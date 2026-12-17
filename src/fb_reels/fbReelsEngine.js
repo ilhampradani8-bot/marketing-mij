@@ -145,7 +145,7 @@ function pickMusicFile() {
 
   const recentMusic = new Set(
     fbReelsDb
-      .prepare("SELECT music_file FROM fb_reels_jobs WHERE music_file != '' ORDER BY id DESC LIMIT 8")
+      .prepare("SELECT music_file FROM fb_reels_jobs WHERE music_file != '' ORDER BY id DESC LIMIT 10")
       .all()
       .map((r) => r.music_file)
   );

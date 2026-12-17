@@ -45,85 +45,21 @@ export const REEL_CATEGORIES = [
   },
 ];
 
-const VISUAL_THEMES = [
-  {
-    id: 'classic_amber',
-    cardBg: 'rgba(0, 0, 0, 0.88)',
-    border: 'none',
-    borderLeft: 'none',
-    radius: '6px',
-    accent: '#f59e0b',
-    headerTopColor: '#ffffff',
-    descColor: '#ffffff',
-    headerAlign: 'center',
-    font: "'Inter', 'Segoe UI', 'DejaVu Sans', Arial, sans-serif",
-  },
-  {
-    id: 'cyber_cyan',
-    cardBg: 'rgba(8, 15, 30, 0.88)',
-    border: '1.5px solid rgba(56, 189, 248, 0.45)',
-    borderLeft: '1.5px solid rgba(56, 189, 248, 0.45)',
-    radius: '16px',
-    accent: '#38bdf8',
-    headerTopColor: '#f8fafc',
-    descColor: '#e2e8f0',
-    headerAlign: 'center',
-    font: "'Inter', 'Segoe UI', 'DejaVu Sans', Arial, sans-serif",
-  },
-  {
-    id: 'emerald_accent',
-    cardBg: 'rgba(6, 20, 14, 0.88)',
-    border: 'none',
-    borderLeft: '8px solid #34d399',
-    radius: '10px',
-    accent: '#34d399',
-    headerTopColor: '#ffffff',
-    descColor: '#ecfdf5',
-    headerAlign: 'left',
-    font: "'Segoe UI', 'Inter', 'DejaVu Sans', Arial, sans-serif",
-  },
-  {
-    id: 'crimson_coral',
-    cardBg: 'rgba(24, 8, 14, 0.88)',
-    border: 'none',
-    borderLeft: '8px solid #fb7185',
-    radius: '20px',
-    accent: '#fb7185',
-    headerTopColor: '#ffffff',
-    descColor: '#fff1f2',
-    headerAlign: 'center',
-    font: "'Inter', 'Segoe UI', 'DejaVu Sans', Arial, sans-serif",
-  },
-  {
-    id: 'royal_violet',
-    cardBg: 'rgba(16, 10, 32, 0.88)',
-    border: '1.5px solid rgba(192, 132, 252, 0.45)',
-    borderLeft: '1.5px solid rgba(192, 132, 252, 0.45)',
-    radius: '12px',
-    accent: '#c084fc',
-    headerTopColor: '#faf5ff',
-    descColor: '#f3e8ff',
-    headerAlign: 'center',
-    font: "'Inter', 'Segoe UI', 'DejaVu Sans', Arial, sans-serif",
-  },
-  {
-    id: 'gold_pill_slate',
-    cardBg: 'rgba(15, 23, 42, 0.90)',
-    border: 'none',
-    borderLeft: '8px solid #fde047',
-    radius: '22px',
-    accent: '#fde047',
-    headerTopColor: '#ffffff',
-    descColor: '#f8fafc',
-    headerAlign: 'left',
-    font: "'Segoe UI', 'Inter', 'DejaVu Sans', Arial, sans-serif",
-  },
+const ACCENT_PALETTES = [
+  { id: 'amber', accent: '#fbbf24', pillBg: 'rgba(0, 0, 0, 0.80)' },
+  { id: 'cyan', accent: '#38bdf8', pillBg: 'rgba(8, 15, 28, 0.80)' },
+  { id: 'emerald', accent: '#34d399', pillBg: 'rgba(6, 18, 14, 0.80)' },
+  { id: 'coral', accent: '#fb7185', pillBg: 'rgba(20, 8, 12, 0.80)' },
+  { id: 'terracotta', accent: '#e2602c', pillBg: 'rgba(13, 12, 11, 0.82)' },
 ];
 
-let themeRotationIdx = Math.floor(Math.random() * VISUAL_THEMES.length);
-function pickVisualTheme() {
-  themeRotationIdx = (themeRotationIdx + 1) % VISUAL_THEMES.length;
-  return VISUAL_THEMES[themeRotationIdx];
+let styleCycleIdx = Math.floor(Math.random() * 10);
+function pickVisualStyle() {
+  styleCycleIdx++;
+  const palette = ACCENT_PALETTES[styleCycleIdx % ACCENT_PALETTES.length];
+  // 60% editorial quote (clean, no boxes like ref2), 40% clean borderless list
+  const layoutMode = styleCycleIdx % 5 < 3 ? 'editorial_quote' : 'clean_list';
+  return { layoutMode, ...palette };
 }
 
 async function getAudioDurationSec(filePath) {
@@ -219,25 +155,45 @@ function pickMusicFile() {
   return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
-async function generateReelContent(category, geminiApiKey) {
+async function generateReelContent(category, geminiApiKey, layoutMode = 'editorial_quote') {
   const recentTitles = getRecentTitles(35);
   const avoidText = recentTitles.length > 0
     ? `\nAVOID repeating any of these recent topics:\n- ${recentTitles.join('\n- ')}`
     : '';
 
-  const targetItems = Math.random() < 0.45 ? '5' : '6 or 7';
-  const prompt = `You are a viral Facebook Reels content creator targeting a US / Global English-speaking audience.
+  const prompt = layoutMode === 'editorial_quote'
+    ? `You are a viral English Reels creator (like minimalist editorial quote pages on IG/FB) targeting a US / Global audience.
 Category: ${category.promptTopic}
 ${avoidText}
 
-Create 1 viral "stacked text-card" Reels script designed to be read in 16-20 seconds on a phone screen.
+Create 1 punchy, relatable, high-retention editorial quote/fact Reel meant to be read in 12-15 seconds.
+Rules:
+1. headerTop: Short 1-2 word topic tag (e.g. "${category.label}").
+2. headerSub: Short 3-6 word internal title for tracking (e.g. "WHY QUIET PEOPLE WIN").
+3. mainQuote: One powerful, natural-sounding sentence (10-18 words). Wrap 1 to 3 key punchline words in <b>...</b> so they highlight in accent color. Example: "The more you explain your achievements, the more you look like a <b>liar</b>."
+4. subLine: One short italic twist or deeper truth underneath (8-16 words). Example: "Not because you are lying. Because they are not ready to accept it."
+5. caption: Engaging 1-2 sentence caption + 3-4 English hashtags.
+
+Return STRICT JSON only:
+{
+  "headerTop": "...",
+  "headerSub": "...",
+  "mainQuote": "...",
+  "subLine": "...",
+  "caption": "..."
+}`
+    : `You are a viral Facebook Reels content creator targeting a US / Global English-speaking audience.
+Category: ${category.promptTopic}
+${avoidText}
+
+Create 1 clean, fast-reading listicle Reels script designed to be read in 16-18 seconds on a phone screen.
 Rules:
 1. headerTop: Short 2-3 word uppercase label (e.g. "${category.label}:").
-2. headerSub: Punchy, curiosity-inducing uppercase title (4-8 words, e.g. "BODY LANGUAGE THAT NEVER LIES").
-3. items: Exactly ${targetItems} numbered points. Each item has:
-   - title: Uppercase bold hook (3-7 words, e.g. "1. THEIR FEET DON'T LIE.")
-   - desc: Short crisp explanation (7-13 words max, 1-2 short lines).
-4. caption: Engaging 1-2 sentence Facebook Reels caption + 3-4 relevant English hashtags (e.g. #psychologyfacts #mindset #facts #reels).
+2. headerSub: Punchy, curiosity-inducing uppercase title (4-7 words).
+3. items: Exactly 4 or 5 numbered points. Each item has:
+   - title: Bold hook (3-6 words, e.g. "1. THEIR FEET DON'T LIE.")
+   - desc: Crisp 1-line explanation (6-11 words max).
+4. caption: Engaging 1-2 sentence caption + 3-4 relevant English hashtags.
 
 Return STRICT JSON only:
 {
@@ -253,14 +209,25 @@ Return STRICT JSON only:
     apiKey: geminiApiKey,
     prompt,
     json: true,
-    temperature: 0.85,
+    temperature: 0.88,
   });
 
-  if (parsed?.headerSub && Array.isArray(parsed.items) && parsed.items.length >= 5) {
+  if (layoutMode === 'editorial_quote' && parsed?.mainQuote) {
     return {
+      layoutMode: 'editorial_quote',
+      headerTop: String(parsed.headerTop || category.label).toUpperCase(),
+      headerSub: String(parsed.headerSub || parsed.mainQuote.replace(/<[^>]+>/g, '').slice(0, 60)).toUpperCase(),
+      items: [{ title: String(parsed.mainQuote).trim(), desc: String(parsed.subLine || '').trim() }],
+      caption: String(parsed.caption || `${parsed.headerSub} #facts #reels`).trim(),
+    };
+  }
+
+  if (parsed?.headerSub && Array.isArray(parsed.items) && parsed.items.length >= 4) {
+    return {
+      layoutMode: 'clean_list',
       headerTop: String(parsed.headerTop || `${category.label}:`).toUpperCase(),
       headerSub: String(parsed.headerSub).toUpperCase(),
-      items: parsed.items.slice(0, 7).map((it, i) => ({
+      items: parsed.items.slice(0, 5).map((it, i) => ({
         title: String(it.title || `${i + 1}. FACT`).toUpperCase(),
         desc: String(it.desc || '').trim(),
       })),
@@ -307,100 +274,160 @@ async function fetchPixabayVerticalVideo(category, pixabayApiKey) {
   throw new Error('Tidak menemukan video background yang cocok di Pixabay.');
 }
 
-async function renderTransparentOverlayPng(content, outPngPath, theme) {
-  const isCompact = content.items.length <= 5;
-  const itemsHtml = content.items
-    .map(
-      (it) => `
-      <div class="card">
-        <div class="card-title">${escHtml(it.title)}</div>
-        <div class="card-desc">${escHtml(it.desc)}</div>
-      </div>`
-    )
-    .join('\n');
+function formatHighlight(str) {
+  return escHtml(str)
+    .replace(/&lt;b&gt;/gi, '<span class="hl">')
+    .replace(/&lt;\/b&gt;/gi, '</span>');
+}
 
-  const html = `<!DOCTYPE html>
+async function renderTransparentOverlayPng(content, outPngPath, style) {
+  const isEditorial = content.layoutMode === 'editorial_quote' || (content.items?.length === 1 && content.items[0]?.title);
+
+  const html = isEditorial
+    ? `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8" />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Spectral:ital@1&display=swap" rel="stylesheet">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body {
     width: 1080px;
     height: 1920px;
     background: transparent;
-    font-family: ${theme.font};
+    font-family: 'Bricolage Grotesque', 'Inter', 'Segoe UI', sans-serif;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 200px 100px 220px;
+  }
+  .tag {
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: 5px;
+    text-transform: uppercase;
+    color: ${style.accent};
+    margin-bottom: 36px;
+    text-shadow: 0 3px 14px rgba(0,0,0,0.85);
+  }
+  .main-quote {
+    font-size: 74px;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -1px;
+    color: #ffffff;
+    text-shadow: 0 6px 28px rgba(0,0,0,0.92);
+  }
+  .hl { color: ${style.accent}; }
+  .sub-line {
+    margin-top: 48px;
+    font-family: 'Spectral', Georgia, serif;
+    font-style: italic;
+    font-size: 40px;
+    line-height: 1.45;
+    color: rgba(255, 255, 255, 0.92);
+    text-shadow: 0 4px 18px rgba(0,0,0,0.92);
+  }
+  .brand {
+    position: absolute;
+    bottom: 150px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: rgba(255, 255, 255, 0.85);
+    text-shadow: 0 2px 10px rgba(0,0,0,0.9);
+  }
+</style>
+</head>
+<body>
+  <div class="tag">${escHtml(content.headerTop)}</div>
+  <div class="main-quote">${formatHighlight(content.items[0].title)}</div>
+  ${content.items[0].desc ? `<div class="sub-line">${escHtml(content.items[0].desc)}</div>` : ''}
+  <div class="brand">@mijdigital.my</div>
+</body>
+</html>`
+    : `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Inter:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1080px;
+    height: 1920px;
+    background: transparent;
+    font-family: 'Bricolage Grotesque', 'Inter', 'Segoe UI', sans-serif;
     display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    padding: 150px 76px 140px;
+    padding: 160px 84px 150px;
   }
   .stack {
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: ${isCompact ? '26px' : '20px'};
+    gap: 24px;
   }
   .header-box {
-    background: ${theme.cardBg};
-    border: ${theme.border};
-    padding: 30px 34px;
-    border-radius: ${theme.radius};
-    text-align: ${theme.headerAlign};
+    background: ${style.pillBg};
+    padding: 28px 34px;
+    border-radius: 16px;
+    text-align: center;
     margin-bottom: 6px;
   }
   .header-top {
-    font-size: 46px;
-    font-weight: 900;
-    color: ${theme.headerTopColor};
+    font-size: 42px;
+    font-weight: 800;
+    color: #ffffff;
     text-transform: uppercase;
     letter-spacing: 1px;
     line-height: 1.2;
   }
   .header-sub {
-    font-size: 42px;
-    font-weight: 900;
-    color: ${theme.accent};
+    font-size: 40px;
+    font-weight: 800;
+    color: ${style.accent};
     text-transform: uppercase;
-    letter-spacing: 0.5px;
-    line-height: 1.25;
+    line-height: 1.22;
     margin-top: 6px;
   }
   .card {
-    background: ${theme.cardBg};
-    border: ${theme.border};
-    border-left: ${theme.borderLeft};
-    padding: ${isCompact ? '24px 30px' : '20px 28px'};
-    border-radius: ${theme.radius};
+    background: ${style.pillBg};
+    padding: 22px 30px;
+    border-radius: 14px;
     text-align: left;
   }
   .card-title {
-    font-size: ${isCompact ? '32px' : '29px'};
-    font-weight: 900;
-    color: ${theme.accent};
+    font-size: 31px;
+    font-weight: 800;
+    color: ${style.accent};
     text-transform: uppercase;
     line-height: 1.25;
     margin-bottom: 6px;
   }
   .card-desc {
-    font-size: ${isCompact ? '30px' : '28px'};
+    font-family: 'Inter', sans-serif;
+    font-size: 29px;
     font-weight: 500;
-    color: ${theme.descColor};
+    color: #f8fafc;
     line-height: 1.35;
   }
   .brand-wrap {
-    margin-top: 42px;
+    margin-top: 40px;
     display: flex;
     justify-content: center;
   }
   .brand-box {
-    background: ${theme.cardBg};
-    border: ${theme.border};
+    background: ${style.pillBg};
     color: #ffffff;
     font-size: 26px;
     font-weight: 700;
-    font-style: italic;
     padding: 10px 26px;
     border-radius: 999px;
     letter-spacing: 0.5px;
@@ -413,10 +440,14 @@ async function renderTransparentOverlayPng(content, outPngPath, theme) {
       <div class="header-top">${escHtml(content.headerTop)}</div>
       <div class="header-sub">${escHtml(content.headerSub)}</div>
     </div>
-    ${itemsHtml}
+    ${content.items.map((it) => `
+      <div class="card">
+        <div class="card-title">${escHtml(it.title)}</div>
+        <div class="card-desc">${escHtml(it.desc)}</div>
+      </div>`).join('\n')}
   </div>
   <div class="brand-wrap">
-    <div class="brand-box">Fb: MIJ Digital | @mijdigital.my</div>
+    <div class="brand-box">@mijdigital.my</div>
   </div>
 </body>
 </html>`;
@@ -428,7 +459,7 @@ async function renderTransparentOverlayPng(content, outPngPath, theme) {
   });
   try {
     const page = await browser.newPage({ viewport: { width: 1080, height: 1920 } });
-    await page.setContent(html, { waitUntil: 'load' });
+    await page.setContent(html, { waitUntil: 'networkidle' });
     await page.screenshot({ path: outPngPath, type: 'png', omitBackground: true });
   } finally {
     await browser.close();
@@ -437,7 +468,8 @@ async function renderTransparentOverlayPng(content, outPngPath, theme) {
 
 export async function createAndSaveReelIdea({ geminiApiKey = process.env.GEMINI_API_KEY || '' } = {}) {
   const category = pickNextCategory();
-  const content = await generateReelContent(category, geminiApiKey);
+  const style = pickVisualStyle();
+  const content = await generateReelContent(category, geminiApiKey, style.layoutMode);
 
   const info = fbReelsDb.prepare(`
     INSERT INTO fb_reels_ideas (category, header_top, header_sub, items_json, caption_text, status)
@@ -482,9 +514,9 @@ export async function renderReelFromIdea(ideaRow, {
     const vidBuf = Buffer.from(await vidRes.arrayBuffer());
     fs.writeFileSync(rawBgPath, vidBuf);
 
-    // 2. Render transparent stacked card overlay PNG with rotated visual theme
-    const theme = pickVisualTheme();
-    await renderTransparentOverlayPng(content, overlayPngPath, theme);
+    // 2. Render transparent overlay PNG (editorial quote without boxes OR clean borderless list)
+    const style = pickVisualStyle();
+    await renderTransparentOverlayPng(content, overlayPngPath, style);
 
     // 3. Smart chorus/hook audio offset (skip slow intros on longer tracks, play from 0s on <45s clips)
     const audioDur = await getAudioDurationSec(musicPath);

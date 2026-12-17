@@ -285,40 +285,48 @@ Return STRICT JSON only:
   throw new Error('Gagal generate konten FB Reels (format JSON tidak lengkap).');
 }
 
-async function fetchPixabayVerticalVideo(category, pixabayApiKey) {
+async function fetchPixabayVerticalVideos(category, pixabayApiKey, count = 1) {
   if (!pixabayApiKey) throw new Error('PIXABAY_API_KEY belum dikonfigurasi.');
   const usedIds = getUsedPixabayIds(40);
   const queries = [...category.bgQueries].sort(() => Math.random() - 0.5);
+  const results = [];
+  const pickedIds = new Set();
 
   for (const q of queries) {
+    if (results.length >= count) break;
     const url = `https://pixabay.com/api/videos/?key=${encodeURIComponent(pixabayApiKey)}&q=${encodeURIComponent(q)}&per_page=15&safesearch=true`;
     const res = await fetch(url);
     if (!res.ok) continue;
     const data = await res.json();
     const hits = Array.isArray(data.hits) ? data.hits : [];
 
-    // Prefer portrait/vertical or high-res videos not recently used
-    const candidates = hits.filter((h) => !usedIds.has(String(h.id)));
-    const pool = candidates.length > 0 ? candidates : hits;
+    const candidates = hits.filter((h) => !usedIds.has(String(h.id)) && !pickedIds.has(String(h.id)));
+    const pool = (candidates.length > 0 ? candidates : hits).filter((h) => !pickedIds.has(String(h.id)));
     if (pool.length === 0) continue;
 
-    // Prefer vertical (height >= width) if available, otherwise any HD video (we will center-crop 9:16)
     const vertical = pool.filter((h) => {
       const v = h.videos?.medium || h.videos?.large || h.videos?.small;
       return v && v.height >= v.width;
     });
-    const chosen = (vertical.length > 0 ? vertical : pool)[Math.floor(Math.random() * (vertical.length > 0 ? vertical.length : pool.length))];
-    const videoObj = chosen.videos?.large || chosen.videos?.medium || chosen.videos?.small;
-    if (videoObj?.url) {
-      return {
-        videoId: String(chosen.id),
-        query: q,
-        downloadUrl: videoObj.url,
-      };
+    const sourceList = (vertical.length > 0 ? vertical : pool).sort(() => Math.random() - 0.5);
+    for (const chosen of sourceList) {
+      if (results.length >= count) break;
+      const videoObj = chosen.videos?.large || chosen.videos?.medium || chosen.videos?.small;
+      if (videoObj?.url) {
+        pickedIds.add(String(chosen.id));
+        results.push({
+          videoId: String(chosen.id),
+          query: q,
+          downloadUrl: videoObj.url,
+        });
+      }
     }
   }
 
-  throw new Error('Tidak menemukan video background yang cocok di Pixabay.');
+  if (results.length === 0) {
+    throw new Error('Tidak menemukan video background yang cocok di Pixabay.');
+  }
+  return results;
 }
 
 function formatHighlight(str) {
@@ -611,49 +619,78 @@ export async function renderReelFromIdea(ideaRow, {
     caption: ideaRow.caption_text,
   };
 
+  const isEditorial = content.items?.length === 1 && Boolean(content.items[0]?.title);
+  const desiredClipCount = isEditorial ? 1 : 3;
+
   const jobId = `fbr_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
-  const bgVideo = await fetchPixabayVerticalVideo(category, pixabayApiKey);
+  const bgVideos = await fetchPixabayVerticalVideos(category, pixabayApiKey, desiredClipCount);
   const musicPath = pickMusicFile();
 
-  const rawBgPath = path.join(TEMP_DIR, `${jobId}_bg.mp4`);
+  const rawBgPaths = [];
   const overlayPngPath = path.join(TEMP_DIR, `${jobId}_overlay.png`);
   const mp4Key = `${jobId}.mp4`;
   const finalMp4Path = path.join(MEDIA_DIR, mp4Key);
 
   try {
-    // 1. Download Pixabay background video
-    const vidRes = await fetch(bgVideo.downloadUrl);
-    if (!vidRes.ok) throw new Error(`Gagal download video Pixabay (${vidRes.status})`);
-    const vidBuf = Buffer.from(await vidRes.arrayBuffer());
-    fs.writeFileSync(rawBgPath, vidBuf);
+    // 1. Download 1 (editorial) or up to 3 (multi-clip 20s) Pixabay background videos
+    for (let i = 0; i < bgVideos.length; i++) {
+      const vidRes = await fetch(bgVideos[i].downloadUrl);
+      if (!vidRes.ok) throw new Error(`Gagal download video Pixabay (${vidRes.status})`);
+      const vidBuf = Buffer.from(await vidRes.arrayBuffer());
+      const p = path.join(TEMP_DIR, `${jobId}_bg_${i}.mp4`);
+      fs.writeFileSync(p, vidBuf);
+      rawBgPaths.push(p);
+    }
 
-    // 2. Render transparent overlay PNG (editorial quote without boxes OR clean borderless list)
+    // Determine target duration: 12-15s for short editorial quote, 20s for multi-clip reading Reels
+    let targetDuration = durationSec;
+    if (isEditorial) {
+      const clipDur = await getAudioDurationSec(rawBgPaths[0]);
+      targetDuration = Math.min(15, Math.max(12, Math.round(clipDur)));
+    }
+
+    // 2. Render transparent overlay PNG
     const style = pickVisualStyle();
     await renderTransparentOverlayPng(content, overlayPngPath, style);
 
-    // 3. Smart chorus/hook audio offset (skip slow intros on longer tracks, play from 0s on <45s clips)
+    // 3. Smart chorus/hook audio offset
     const audioDur = await getAudioDurationSec(musicPath);
     const audioStartSec = audioDur > 45 ? Math.round(audioDur * (0.35 + Math.random() * 0.15)) : 0;
 
-    // 4. Composite with FFmpeg: loop bg video, scale/crop 1080x1920, dim bg, overlay PNG, mix audio
+    // 4. Build FFmpeg inputs & filter_complex (1 clip or concat N clips cleanly)
+    const ffArgs = ['-y'];
+    const clipFilters = [];
+    const perClipSec = Math.ceil(targetDuration / rawBgPaths.length) + 1;
+
+    for (let i = 0; i < rawBgPaths.length; i++) {
+      ffArgs.push('-stream_loop', '-1', '-i', rawBgPaths[i]);
+      clipFilters.push(
+        `[${i}:v]trim=duration=${perClipSec},setpts=PTS-STARTPTS,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,setsar=1[v${i}]`
+      );
+    }
+
+    const overlayIdx = rawBgPaths.length;
+    const audioIdx = rawBgPaths.length + 1;
+    ffArgs.push('-i', overlayPngPath);
+    ffArgs.push('-ss', String(audioStartSec), '-stream_loop', '-1', '-i', musicPath);
+
+    const concatInputs = rawBgPaths.map((_, i) => `[v${i}]`).join('');
+    const bgChain = rawBgPaths.length > 1
+      ? `${concatInputs}concat=n=${rawBgPaths.length}:v=1:a=0,eq=saturation=0.72:brightness=-0.10[bg]`
+      : `[v0]eq=saturation=0.72:brightness=-0.10[bg]`;
+
     const filterComplex = [
-      `[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,eq=saturation=0.72:brightness=-0.10,setsar=1[bg]`,
-      `[bg][1:v]overlay=0:0:format=auto[vout]`,
-      `[2:a]afade=t=in:st=0:d=0.6,afade=t=out:st=${Math.max(1, durationSec - 1.5)}:d=1.5,volume=0.88[aout]`,
+      ...clipFilters,
+      bgChain,
+      `[bg][${overlayIdx}:v]overlay=0:0:format=auto[vout]`,
+      `[${audioIdx}:a]afade=t=in:st=0:d=0.6,afade=t=out:st=${Math.max(1, targetDuration - 1.5)}:d=1.5,volume=0.88[aout]`,
     ].join(';');
 
-    await execFileAsync('ffmpeg', [
-      '-y',
-      '-stream_loop', '-1',
-      '-i', rawBgPath,
-      '-i', overlayPngPath,
-      '-ss', String(audioStartSec),
-      '-stream_loop', '-1',
-      '-i', musicPath,
+    ffArgs.push(
       '-filter_complex', filterComplex,
       '-map', '[vout]',
       '-map', '[aout]',
-      '-t', String(durationSec),
+      '-t', String(targetDuration),
       '-c:v', 'libx264',
       '-preset', 'veryfast',
       '-crf', '22',
@@ -661,10 +698,14 @@ export async function renderReelFromIdea(ideaRow, {
       '-c:a', 'aac',
       '-b:a', '128k',
       '-movflags', '+faststart',
-      finalMp4Path,
-    ], { timeout: 120000 });
+      finalMp4Path
+    );
+
+    await execFileAsync('ffmpeg', ffArgs, { timeout: 150000 });
 
     const videoUrl = `${publicBaseUrl}/media/${mp4Key}`;
+    const joinedIds = bgVideos.map((v) => v.videoId).join(',');
+    const joinedQueries = bgVideos.map((v) => v.query).join(',');
 
     fbReelsDb.prepare(`
       INSERT INTO fb_reels_jobs (
@@ -679,12 +720,12 @@ export async function renderReelFromIdea(ideaRow, {
       content.headerSub,
       JSON.stringify(content.items),
       content.caption,
-      bgVideo.videoId,
-      bgVideo.query,
+      joinedIds,
+      joinedQueries,
       musicPath,
       mp4Key,
       videoUrl,
-      durationSec,
+      targetDuration,
       jobStatus
     );
 
@@ -701,14 +742,16 @@ export async function renderReelFromIdea(ideaRow, {
       headerTop: content.headerTop,
       headerSub: content.headerSub,
       caption: content.caption,
-      pixabayVideoId: bgVideo.videoId,
+      pixabayVideoId: joinedIds,
       musicFile: path.basename(musicPath),
       mp4Key,
       finalMp4Path,
       videoUrl,
     };
   } finally {
-    try { if (fs.existsSync(rawBgPath)) fs.unlinkSync(rawBgPath); } catch {}
+    for (const p of rawBgPaths) {
+      try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch {}
+    }
     try { if (fs.existsSync(overlayPngPath)) fs.unlinkSync(overlayPngPath); } catch {}
   }
 }

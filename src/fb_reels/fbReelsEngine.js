@@ -58,11 +58,11 @@ export const REEL_CATEGORIES = [
 ];
 
 const ACCENT_PALETTES = [
-  { id: 'amber', accent: '#fbbf24', pillBg: 'rgba(0, 0, 0, 0.80)' },
-  { id: 'cyan', accent: '#38bdf8', pillBg: 'rgba(8, 15, 28, 0.80)' },
-  { id: 'emerald', accent: '#34d399', pillBg: 'rgba(6, 18, 14, 0.80)' },
-  { id: 'coral', accent: '#fb7185', pillBg: 'rgba(20, 8, 12, 0.80)' },
-  { id: 'terracotta', accent: '#e2602c', pillBg: 'rgba(13, 12, 11, 0.82)' },
+  { id: 'amber', accent: '#fbbf24', pillBg: 'rgba(0, 0, 0, 0.62)' },
+  { id: 'cyan', accent: '#38bdf8', pillBg: 'rgba(8, 15, 28, 0.64)' },
+  { id: 'emerald', accent: '#34d399', pillBg: 'rgba(6, 18, 14, 0.64)' },
+  { id: 'coral', accent: '#fb7185', pillBg: 'rgba(20, 8, 12, 0.64)' },
+  { id: 'terracotta', accent: '#e2602c', pillBg: 'rgba(13, 12, 11, 0.65)' },
 ];
 
 let lastLayoutMode = '';
@@ -429,7 +429,7 @@ async function renderTransparentOverlayPng(content, outPngPath, style) {
   }
   .panel {
     width: 100%;
-    background: rgba(0, 0, 0, 0.82);
+    background: rgba(0, 0, 0, 0.64);
     border-radius: 14px;
     padding: 48px 44px;
     text-align: center;

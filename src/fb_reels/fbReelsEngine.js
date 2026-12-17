@@ -45,14 +45,14 @@ export const REEL_CATEGORIES = [
   },
   {
     id: 'business_tips',
-    label: 'BUSINESS TIPS',
-    promptTopic: 'Smart Business & Digital Growth Tips for Founders and SME Owners (systems, automation, conversion, customer trust, scaling without burnout, high-value positioning)',
+    label: 'BUSINESS PSYCHOLOGY',
+    promptTopic: 'Business Psychology & Buyer Behavior for Founders and SMEs (why clients trust premium brands over cheap ones, perceived value, subconscious friction that kills conversions, hidden psychology of customer retention)',
     bgQueries: ['modern office night', 'city skyline sunset', 'laptop desk aesthetic', 'luxury architecture', 'tokyo night street', 'coffee desk minimal'],
   },
   {
     id: 'negotiation_dark_psych',
     label: 'DARK PSYCHOLOGY & NEGOTIATION',
-    promptTopic: 'High-Level Business Negotiation & Dark Psychology Tactics (anchoring, strategic silence, framing value, reading client body language, closing deals without sounding desperate)',
+    promptTopic: 'Dark Psychology & High-Stakes Negotiation Tactics (anchoring price perception, strategic silence, reverse psychology with clients, reading micro-hesitations, making people feel it was their idea)',
     bgQueries: ['chess dark moody', 'rainy window night', 'dark city highway', 'neon street night', 'luxury car night', 'misty mountain dark'],
   },
 ];
@@ -571,20 +571,21 @@ async function renderTransparentOverlayPng(content, outPngPath, style) {
   }
 }
 
-export async function createAndSaveReelIdea({ geminiApiKey = process.env.GEMINI_API_KEY || '' } = {}) {
-  const category = pickNextCategory();
+export async function createAndSaveReelIdea({ geminiApiKey = process.env.GEMINI_API_KEY || '', status = 'NEW', forceCategoryId = '' } = {}) {
+  const category = (forceCategoryId && REEL_CATEGORIES.find((c) => c.id === forceCategoryId)) || pickNextCategory();
   const style = pickVisualStyle();
   const content = await generateReelContent(category, geminiApiKey, style.layoutMode);
 
   const info = fbReelsDb.prepare(`
     INSERT INTO fb_reels_ideas (category, header_top, header_sub, items_json, caption_text, status)
-    VALUES (?, ?, ?, ?, ?, 'NEW')
+    VALUES (?, ?, ?, ?, ?, ?)
   `).run(
     category.id,
     content.headerTop,
     content.headerSub,
     JSON.stringify(content.items),
-    content.caption
+    content.caption,
+    status
   );
 
   return fbReelsDb.prepare('SELECT * FROM fb_reels_ideas WHERE id = ?').get(info.lastInsertRowid);
@@ -594,6 +595,7 @@ export async function renderReelFromIdea(ideaRow, {
   pixabayApiKey = process.env.PIXABAY_API_KEY || '',
   publicBaseUrl = (process.env.PUBLIC_BASE_URL || 'https://marketing-mij.chainasiaconnect.co.id').replace(/\/$/, ''),
   durationSec = 20,
+  jobStatus = 'READY',
 } = {}) {
   const category = REEL_CATEGORIES.find((c) => c.id === ideaRow.category) || REEL_CATEGORIES[0];
   const content = {
@@ -662,7 +664,7 @@ export async function renderReelFromIdea(ideaRow, {
       INSERT INTO fb_reels_jobs (
         idea_id, job_id, category, header_top, header_sub, items_json, caption_text,
         pixabay_video_id, pixabay_query, music_file, mp4_key, video_url, duration_sec, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'READY')
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       ideaRow.id,
       jobId,
@@ -676,12 +678,15 @@ export async function renderReelFromIdea(ideaRow, {
       musicPath,
       mp4Key,
       videoUrl,
-      durationSec
+      durationSec,
+      jobStatus
     );
 
-    fbReelsDb
-      .prepare(`UPDATE fb_reels_ideas SET status = 'RENDERED', updated_at = datetime('now') WHERE id = ?`)
-      .run(ideaRow.id);
+    if (jobStatus !== 'TEST') {
+      fbReelsDb
+        .prepare(`UPDATE fb_reels_ideas SET status = 'RENDERED', updated_at = datetime('now') WHERE id = ?`)
+        .run(ideaRow.id);
+    }
 
     return {
       ideaId: ideaRow.id,
@@ -707,7 +712,18 @@ export async function generateFbReelVideo({
   pixabayApiKey = process.env.PIXABAY_API_KEY || '',
   publicBaseUrl = (process.env.PUBLIC_BASE_URL || 'https://marketing-mij.chainasiaconnect.co.id').replace(/\/$/, ''),
   durationSec = 20,
+  isTest = false,
+  forceCategoryId = '',
 } = {}) {
-  const ideaRow = await createAndSaveReelIdea({ geminiApiKey });
-  return renderReelFromIdea(ideaRow, { pixabayApiKey, publicBaseUrl, durationSec });
+  const ideaRow = await createAndSaveReelIdea({
+    geminiApiKey,
+    status: isTest ? 'TEST' : 'NEW',
+    forceCategoryId,
+  });
+  return renderReelFromIdea(ideaRow, {
+    pixabayApiKey,
+    publicBaseUrl,
+    durationSec,
+    jobStatus: isTest ? 'TEST' : 'READY',
+  });
 }

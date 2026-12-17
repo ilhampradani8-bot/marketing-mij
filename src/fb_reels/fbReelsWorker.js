@@ -188,12 +188,14 @@ async function runPostCycle() {
 
 if (process.argv.includes('--test-render')) {
   (async () => {
-    console.log('[fb-reels] Running 1x --test-render (tanpa upload ke Buffer)...');
+    console.log('[fb-reels] Running 1x --test-render (status=TEST, tidak masuk jadwal & tidak upload ke Buffer)...');
     const res = await generateFbReelVideo({
       geminiApiKey: GEMINI_API_KEY,
       pixabayApiKey: PIXABAY_API_KEY,
       publicBaseUrl: PUBLIC_BASE_URL,
       durationSec: 20,
+      isTest: true,
+      forceCategoryId: 'negotiation_dark_psych',
     });
     console.log('[fb-reels] Test render OK:', JSON.stringify(res, null, 2));
     process.exit(0);

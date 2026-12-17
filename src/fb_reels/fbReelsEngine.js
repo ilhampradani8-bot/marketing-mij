@@ -43,6 +43,18 @@ export const REEL_CATEGORIES = [
     promptTopic: 'Unique & Amazing Animal Facts (smart survival instincts, ocean creatures, birds, wildlife behavior)',
     bgQueries: ['ocean underwater', 'forest trees sunlight', 'eagle flying sky', 'river forest', 'savanna sunset', 'wolf forest'],
   },
+  {
+    id: 'business_tips',
+    label: 'BUSINESS TIPS',
+    promptTopic: 'Smart Business & Digital Growth Tips for Founders and SME Owners (systems, automation, conversion, customer trust, scaling without burnout, high-value positioning)',
+    bgQueries: ['modern office night', 'city skyline sunset', 'laptop desk aesthetic', 'luxury architecture', 'tokyo night street', 'coffee desk minimal'],
+  },
+  {
+    id: 'negotiation_dark_psych',
+    label: 'DARK PSYCHOLOGY & NEGOTIATION',
+    promptTopic: 'High-Level Business Negotiation & Dark Psychology Tactics (anchoring, strategic silence, framing value, reading client body language, closing deals without sounding desperate)',
+    bgQueries: ['chess dark moody', 'rainy window night', 'dark city highway', 'neon street night', 'luxury car night', 'misty mountain dark'],
+  },
 ];
 
 const ACCENT_PALETTES = [

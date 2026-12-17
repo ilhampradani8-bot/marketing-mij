@@ -23,27 +23,123 @@ export const REEL_CATEGORIES = [
     id: 'psychology_facts',
     label: 'PSYCHOLOGY TRICKS',
     promptTopic: 'Psychology Facts & Human Behavior (body language, subconscious habits, social dynamics, focus, emotional intelligence)',
-    bgQueries: ['waterfall forest', 'misty mountain', 'rain nature', 'calm ocean waves', 'pine forest fog'],
+    bgQueries: ['waterfall forest', 'neon city night', 'rainy window night', 'misty mountain', 'calm ocean waves', 'aurora borealis'],
   },
   {
     id: 'general_facts',
     label: 'MIND-BLOWING FACTS',
     promptTopic: 'Surprising General Science, Everyday Life & Human Body Facts that make people say "I never knew that!"',
-    bgQueries: ['night sky stars', 'city rain night', 'clouds timelapse', 'lightning storm', 'sunrise mountain'],
+    bgQueries: ['space nebula stars', 'city rain night', 'clouds timelapse', 'lightning storm', 'sunrise mountain', 'tokyo night street'],
   },
   {
     id: 'world_facts',
     label: 'WORLD SECRETS',
     promptTopic: 'Fascinating World Facts, Geography, Ancient Wonders & Unusual Cultural Facts from around the globe',
-    bgQueries: ['aerial island ocean', 'desert dunes', 'mountain valley', 'tropical waterfall', 'aurora night'],
+    bgQueries: ['aerial island ocean', 'desert dunes sunset', 'mountain valley', 'tropical waterfall', 'european street night', 'canyon aerial'],
   },
   {
     id: 'animal_facts',
     label: 'WILDLIFE FACTS',
     promptTopic: 'Unique & Amazing Animal Facts (smart survival instincts, ocean creatures, birds, wildlife behavior)',
-    bgQueries: ['ocean underwater', 'forest trees sunlight', 'eagle flying sky', 'river forest', 'savanna sunset'],
+    bgQueries: ['ocean underwater', 'forest trees sunlight', 'eagle flying sky', 'river forest', 'savanna sunset', 'wolf forest'],
   },
 ];
+
+const VISUAL_THEMES = [
+  {
+    id: 'classic_amber',
+    cardBg: 'rgba(0, 0, 0, 0.88)',
+    border: 'none',
+    borderLeft: 'none',
+    radius: '6px',
+    accent: '#f59e0b',
+    headerTopColor: '#ffffff',
+    descColor: '#ffffff',
+    headerAlign: 'center',
+    font: "'Inter', 'Segoe UI', 'DejaVu Sans', Arial, sans-serif",
+  },
+  {
+    id: 'cyber_cyan',
+    cardBg: 'rgba(8, 15, 30, 0.88)',
+    border: '1.5px solid rgba(56, 189, 248, 0.45)',
+    borderLeft: '1.5px solid rgba(56, 189, 248, 0.45)',
+    radius: '16px',
+    accent: '#38bdf8',
+    headerTopColor: '#f8fafc',
+    descColor: '#e2e8f0',
+    headerAlign: 'center',
+    font: "'Inter', 'Segoe UI', 'DejaVu Sans', Arial, sans-serif",
+  },
+  {
+    id: 'emerald_accent',
+    cardBg: 'rgba(6, 20, 14, 0.88)',
+    border: 'none',
+    borderLeft: '8px solid #34d399',
+    radius: '10px',
+    accent: '#34d399',
+    headerTopColor: '#ffffff',
+    descColor: '#ecfdf5',
+    headerAlign: 'left',
+    font: "'Segoe UI', 'Inter', 'DejaVu Sans', Arial, sans-serif",
+  },
+  {
+    id: 'crimson_coral',
+    cardBg: 'rgba(24, 8, 14, 0.88)',
+    border: 'none',
+    borderLeft: '8px solid #fb7185',
+    radius: '20px',
+    accent: '#fb7185',
+    headerTopColor: '#ffffff',
+    descColor: '#fff1f2',
+    headerAlign: 'center',
+    font: "'Inter', 'Segoe UI', 'DejaVu Sans', Arial, sans-serif",
+  },
+  {
+    id: 'royal_violet',
+    cardBg: 'rgba(16, 10, 32, 0.88)',
+    border: '1.5px solid rgba(192, 132, 252, 0.45)',
+    borderLeft: '1.5px solid rgba(192, 132, 252, 0.45)',
+    radius: '12px',
+    accent: '#c084fc',
+    headerTopColor: '#faf5ff',
+    descColor: '#f3e8ff',
+    headerAlign: 'center',
+    font: "'Inter', 'Segoe UI', 'DejaVu Sans', Arial, sans-serif",
+  },
+  {
+    id: 'gold_pill_slate',
+    cardBg: 'rgba(15, 23, 42, 0.90)',
+    border: 'none',
+    borderLeft: '8px solid #fde047',
+    radius: '22px',
+    accent: '#fde047',
+    headerTopColor: '#ffffff',
+    descColor: '#f8fafc',
+    headerAlign: 'left',
+    font: "'Segoe UI', 'Inter', 'DejaVu Sans', Arial, sans-serif",
+  },
+];
+
+let themeRotationIdx = Math.floor(Math.random() * VISUAL_THEMES.length);
+function pickVisualTheme() {
+  themeRotationIdx = (themeRotationIdx + 1) % VISUAL_THEMES.length;
+  return VISUAL_THEMES[themeRotationIdx];
+}
+
+async function getAudioDurationSec(filePath) {
+  try {
+    const { stdout } = await execFileAsync('ffprobe', [
+      '-v', 'error',
+      '-show_entries', 'format=duration',
+      '-of', 'default=noprint_wrappers=1:nokey=1',
+      filePath,
+    ], { timeout: 10000 });
+    const d = parseFloat(String(stdout || '').trim());
+    return Number.isFinite(d) && d > 0 ? d : 30;
+  } catch {
+    return 30;
+  }
+}
 
 function findChromiumExecutable() {
   const cacheDir = '/root/.cache/ms-playwright';
@@ -129,17 +225,18 @@ async function generateReelContent(category, geminiApiKey) {
     ? `\nAVOID repeating any of these recent topics:\n- ${recentTitles.join('\n- ')}`
     : '';
 
+  const targetItems = Math.random() < 0.45 ? '5' : '6 or 7';
   const prompt = `You are a viral Facebook Reels content creator targeting a US / Global English-speaking audience.
 Category: ${category.promptTopic}
 ${avoidText}
 
-Create 1 viral "stacked text-card" Reels script designed to be read in 18-20 seconds on a phone screen.
+Create 1 viral "stacked text-card" Reels script designed to be read in 16-20 seconds on a phone screen.
 Rules:
 1. headerTop: Short 2-3 word uppercase label (e.g. "${category.label}:").
 2. headerSub: Punchy, curiosity-inducing uppercase title (4-8 words, e.g. "BODY LANGUAGE THAT NEVER LIES").
-3. items: Exactly 6 or 7 numbered points. Each item has:
+3. items: Exactly ${targetItems} numbered points. Each item has:
    - title: Uppercase bold hook (3-7 words, e.g. "1. THEIR FEET DON'T LIE.")
-   - desc: Short crisp explanation (8-14 words max, 1-2 short lines).
+   - desc: Short crisp explanation (7-13 words max, 1-2 short lines).
 4. caption: Engaging 1-2 sentence Facebook Reels caption + 3-4 relevant English hashtags (e.g. #psychologyfacts #mindset #facts #reels).
 
 Return STRICT JSON only:
@@ -210,7 +307,8 @@ async function fetchPixabayVerticalVideo(category, pixabayApiKey) {
   throw new Error('Tidak menemukan video background yang cocok di Pixabay.');
 }
 
-async function renderTransparentOverlayPng(content, outPngPath) {
+async function renderTransparentOverlayPng(content, outPngPath, theme) {
+  const isCompact = content.items.length <= 5;
   const itemsHtml = content.items
     .map(
       (it) => `
@@ -231,7 +329,7 @@ async function renderTransparentOverlayPng(content, outPngPath) {
     width: 1080px;
     height: 1920px;
     background: transparent;
-    font-family: 'Inter', 'Segoe UI', 'DejaVu Sans', Arial, sans-serif;
+    font-family: ${theme.font};
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -242,19 +340,20 @@ async function renderTransparentOverlayPng(content, outPngPath) {
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: ${isCompact ? '26px' : '20px'};
   }
   .header-box {
-    background: rgba(0, 0, 0, 0.90);
-    padding: 28px 34px;
-    border-radius: 6px;
-    text-align: center;
+    background: ${theme.cardBg};
+    border: ${theme.border};
+    padding: 30px 34px;
+    border-radius: ${theme.radius};
+    text-align: ${theme.headerAlign};
     margin-bottom: 6px;
   }
   .header-top {
     font-size: 46px;
     font-weight: 900;
-    color: #ffffff;
+    color: ${theme.headerTopColor};
     text-transform: uppercase;
     letter-spacing: 1px;
     line-height: 1.2;
@@ -262,30 +361,32 @@ async function renderTransparentOverlayPng(content, outPngPath) {
   .header-sub {
     font-size: 42px;
     font-weight: 900;
-    color: #f59e0b;
+    color: ${theme.accent};
     text-transform: uppercase;
     letter-spacing: 0.5px;
     line-height: 1.25;
     margin-top: 6px;
   }
   .card {
-    background: rgba(0, 0, 0, 0.88);
-    padding: 20px 28px;
-    border-radius: 6px;
+    background: ${theme.cardBg};
+    border: ${theme.border};
+    border-left: ${theme.borderLeft};
+    padding: ${isCompact ? '24px 30px' : '20px 28px'};
+    border-radius: ${theme.radius};
     text-align: left;
   }
   .card-title {
-    font-size: 29px;
+    font-size: ${isCompact ? '32px' : '29px'};
     font-weight: 900;
-    color: #f59e0b;
+    color: ${theme.accent};
     text-transform: uppercase;
     line-height: 1.25;
     margin-bottom: 6px;
   }
   .card-desc {
-    font-size: 28px;
+    font-size: ${isCompact ? '30px' : '28px'};
     font-weight: 500;
-    color: #ffffff;
+    color: ${theme.descColor};
     line-height: 1.35;
   }
   .brand-wrap {
@@ -294,13 +395,14 @@ async function renderTransparentOverlayPng(content, outPngPath) {
     justify-content: center;
   }
   .brand-box {
-    background: rgba(0, 0, 0, 0.90);
+    background: ${theme.cardBg};
+    border: ${theme.border};
     color: #ffffff;
     font-size: 26px;
     font-weight: 700;
     font-style: italic;
     padding: 10px 26px;
-    border-radius: 4px;
+    border-radius: 999px;
     letter-spacing: 0.5px;
   }
 </style>
@@ -380,14 +482,19 @@ export async function renderReelFromIdea(ideaRow, {
     const vidBuf = Buffer.from(await vidRes.arrayBuffer());
     fs.writeFileSync(rawBgPath, vidBuf);
 
-    // 2. Render transparent stacked black-card overlay PNG
-    await renderTransparentOverlayPng(content, overlayPngPath);
+    // 2. Render transparent stacked card overlay PNG with rotated visual theme
+    const theme = pickVisualTheme();
+    await renderTransparentOverlayPng(content, overlayPngPath, theme);
 
-    // 3. Composite with FFmpeg: loop bg video to 20s, scale/crop 1080x1920, dim bg, overlay PNG, mix audio
+    // 3. Smart chorus/hook audio offset (skip slow intros on longer tracks, play from 0s on <45s clips)
+    const audioDur = await getAudioDurationSec(musicPath);
+    const audioStartSec = audioDur > 45 ? Math.round(audioDur * (0.35 + Math.random() * 0.15)) : 0;
+
+    // 4. Composite with FFmpeg: loop bg video, scale/crop 1080x1920, dim bg, overlay PNG, mix audio
     const filterComplex = [
-      `[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,eq=saturation=0.6:brightness=-0.12,setsar=1[bg]`,
+      `[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,eq=saturation=0.72:brightness=-0.10,setsar=1[bg]`,
       `[bg][1:v]overlay=0:0:format=auto[vout]`,
-      `[2:a]afade=t=in:st=0:d=1,afade=t=out:st=${Math.max(1, durationSec - 2)}:d=2,volume=0.85[aout]`,
+      `[2:a]afade=t=in:st=0:d=0.6,afade=t=out:st=${Math.max(1, durationSec - 1.5)}:d=1.5,volume=0.88[aout]`,
     ].join(';');
 
     await execFileAsync('ffmpeg', [
@@ -395,7 +502,7 @@ export async function renderReelFromIdea(ideaRow, {
       '-stream_loop', '-1',
       '-i', rawBgPath,
       '-i', overlayPngPath,
-      '-ss', '5',
+      '-ss', String(audioStartSec),
       '-stream_loop', '-1',
       '-i', musicPath,
       '-filter_complex', filterComplex,

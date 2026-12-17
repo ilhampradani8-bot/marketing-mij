@@ -57,8 +57,8 @@ let styleCycleIdx = Math.floor(Math.random() * 10);
 function pickVisualStyle() {
   styleCycleIdx++;
   const palette = ACCENT_PALETTES[styleCycleIdx % ACCENT_PALETTES.length];
-  // 60% editorial quote (clean, no boxes like ref2), 40% clean borderless list
-  const layoutMode = styleCycleIdx % 5 < 3 ? 'editorial_quote' : 'clean_list';
+  const modes = ['editorial_quote', 'single_card_story', 'clean_list'];
+  const layoutMode = modes[styleCycleIdx % modes.length];
   return { layoutMode, ...palette };
 }
 
@@ -182,6 +182,25 @@ Return STRICT JSON only:
   "subLine": "...",
   "caption": "..."
 }`
+    : layoutMode === 'single_card_story'
+    ? `You are a viral English Facebook Reels creator (high-retention single-card reading Reels) targeting a US / Global audience.
+Category: ${category.promptTopic}
+${avoidText}
+
+Create 1 high-retention "single-card" Reel (either 6-7 quick practical tips OR 4-5 short emotional/eye-opening paragraphs) that makes viewers pause to read all the way to the end.
+Rules:
+1. headerTop: Short 2-4 word uppercase hook title (e.g. "PSYCHOLOGY HABITS", "EVERYDAY LIFE TRUTHS").
+2. headerSub: Punchy uppercase headline (5-8 words, e.g. "EVERYDAY HABITS THAT MAKE LIFE EASIER").
+3. lines: Array of 5 to 7 short, crisp centered lines/paragraphs (10-18 words each). Keep them super clear and easy to skim.
+4. caption: Engaging 1-2 sentence caption + 3-4 relevant English hashtags.
+
+Return STRICT JSON only:
+{
+  "headerTop": "...",
+  "headerSub": "...",
+  "lines": ["...", "..."],
+  "caption": "..."
+}`
     : `You are a viral Facebook Reels content creator targeting a US / Global English-speaking audience.
 Category: ${category.promptTopic}
 ${avoidText}
@@ -218,6 +237,16 @@ Return STRICT JSON only:
       headerTop: String(parsed.headerTop || category.label).toUpperCase(),
       headerSub: String(parsed.headerSub || parsed.mainQuote.replace(/<[^>]+>/g, '').slice(0, 60)).toUpperCase(),
       items: [{ title: String(parsed.mainQuote).trim(), desc: String(parsed.subLine || '').trim() }],
+      caption: String(parsed.caption || `${parsed.headerSub} #facts #reels`).trim(),
+    };
+  }
+
+  if (layoutMode === 'single_card_story' && Array.isArray(parsed?.lines) && parsed.lines.length >= 4) {
+    return {
+      layoutMode: 'single_card_story',
+      headerTop: String(parsed.headerTop || category.label).toUpperCase(),
+      headerSub: String(parsed.headerSub || parsed.headerTop).toUpperCase(),
+      items: parsed.lines.slice(0, 7).map((ln) => ({ title: String(ln).trim(), desc: '' })),
       caption: String(parsed.caption || `${parsed.headerSub} #facts #reels`).trim(),
     };
   }
@@ -282,6 +311,7 @@ function formatHighlight(str) {
 
 async function renderTransparentOverlayPng(content, outPngPath, style) {
   const isEditorial = content.layoutMode === 'editorial_quote' || (content.items?.length === 1 && content.items[0]?.title);
+  const isSingleCard = content.layoutMode === 'single_card_story' || (content.items?.length >= 4 && !content.items[0]?.desc);
 
   const html = isEditorial
     ? `<!DOCTYPE html>
@@ -348,6 +378,69 @@ async function renderTransparentOverlayPng(content, outPngPath, style) {
   <div class="main-quote">${formatHighlight(content.items[0].title)}</div>
   ${content.items[0].desc ? `<div class="sub-line">${escHtml(content.items[0].desc)}</div>` : ''}
   <div class="brand">@mijdigital.my</div>
+</body>
+</html>`
+    : isSingleCard
+    ? `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Inter:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1080px;
+    height: 1920px;
+    background: transparent;
+    font-family: 'Inter', 'Segoe UI', sans-serif;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 170px 88px 180px;
+  }
+  .top-handle {
+    font-size: 24px;
+    font-weight: 700;
+    color: rgba(255,255,255,0.9);
+    background: rgba(0,0,0,0.55);
+    padding: 8px 22px;
+    border-radius: 999px;
+    margin-bottom: 18px;
+    align-self: flex-end;
+  }
+  .panel {
+    width: 100%;
+    background: rgba(0, 0, 0, 0.82);
+    border-radius: 14px;
+    padding: 48px 44px;
+    text-align: center;
+  }
+  .panel-title {
+    font-family: 'Bricolage Grotesque', sans-serif;
+    font-size: 46px;
+    font-weight: 800;
+    color: ${style.accent};
+    text-transform: uppercase;
+    line-height: 1.18;
+    margin-bottom: 34px;
+  }
+  .line {
+    font-size: 32px;
+    font-weight: 600;
+    color: #ffffff;
+    line-height: 1.42;
+    margin-bottom: 24px;
+  }
+  .line:last-child { margin-bottom: 0; }
+</style>
+</head>
+<body>
+  <div class="top-handle">@mijdigital.my</div>
+  <div class="panel">
+    <div class="panel-title">${escHtml(content.headerSub)}</div>
+    ${content.items.map((it) => `<div class="line">${escHtml(it.title)}</div>`).join('\n')}
+  </div>
 </body>
 </html>`
     : `<!DOCTYPE html>

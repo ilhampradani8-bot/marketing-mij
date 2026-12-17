@@ -459,7 +459,7 @@ async function renderTransparentOverlayPng(content, outPngPath, style) {
   });
   try {
     const page = await browser.newPage({ viewport: { width: 1080, height: 1920 } });
-    await page.setContent(html, { waitUntil: 'networkidle' });
+    await page.setContent(html, { waitUntil: 'load', timeout: 15000 });
     await page.screenshot({ path: outPngPath, type: 'png', omitBackground: true });
   } finally {
     await browser.close();

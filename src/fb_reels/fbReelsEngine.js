@@ -65,12 +65,18 @@ const ACCENT_PALETTES = [
   { id: 'terracotta', accent: '#e2602c', pillBg: 'rgba(13, 12, 11, 0.82)' },
 ];
 
-let styleCycleIdx = Math.floor(Math.random() * 10);
+let lastLayoutMode = '';
+let lastPaletteId = '';
 function pickVisualStyle() {
-  styleCycleIdx++;
-  const palette = ACCENT_PALETTES[styleCycleIdx % ACCENT_PALETTES.length];
   const modes = ['editorial_quote', 'single_card_story', 'clean_list'];
-  const layoutMode = modes[styleCycleIdx % modes.length];
+  const availModes = modes.filter((m) => m !== lastLayoutMode);
+  const layoutMode = availModes[Math.floor(Math.random() * availModes.length)];
+
+  const availPalettes = ACCENT_PALETTES.filter((p) => p.id !== lastPaletteId);
+  const palette = availPalettes[Math.floor(Math.random() * availPalettes.length)];
+
+  lastLayoutMode = layoutMode;
+  lastPaletteId = palette.id;
   return { layoutMode, ...palette };
 }
 

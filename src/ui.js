@@ -63,6 +63,7 @@ export function renderAdminHTML() {
     .badge-x_system { background: #334155; color: #fff; }
     .badge-fb_main { background: #64748b; color: #fff; }
     .badge-fb_reels { background: #2563eb; color: #fff; }
+    .badge-ig_reels { background: #ec4899; color: #fff; }
     .badge-gbp_main { background: #0284c7; color: #fff; }
     .badge-PUBLISHED, .badge-SENT { background: #059669; color: #fff; }
     .badge-SENDING { background: #d97706; color: #fff; }
@@ -196,15 +197,17 @@ export function renderAdminHTML() {
         <b style="font-size:0.9rem">MIJ Menu</b>
         <button class="secondary burger-btn" onclick="toggleSidebar()">×</button>
       </div>
-      <button class="nav-btn active" data-tab="projects" onclick="switchTab('projects')">Projects</button>
+      <button class="nav-btn active" data-tab="analitik" onclick="switchTab('analitik')">Analytics</button>
+      <button class="nav-btn" data-tab="projects" onclick="switchTab('projects')">Projects</button>
       <button class="nav-btn" data-tab="contents" onclick="switchTab('contents')">Content</button>
       <button class="nav-btn" data-tab="jadwal" onclick="switchTab('jadwal')">Schedule</button>
-      <button class="nav-btn" data-tab="analitik" onclick="switchTab('analitik')">Analytics</button>
       <button class="nav-btn" data-tab="youtube" onclick="switchTab('youtube')">YouTube</button>
       <button class="nav-btn" data-tab="tiktok" onclick="switchTab('tiktok')">TikTok</button>
       <button class="nav-btn" data-tab="fb_reels" onclick="switchTab('fb_reels')">FB Reels</button>
       <button class="nav-btn" data-tab="instagram" onclick="switchTab('instagram')">Instagram</button>
       <button class="nav-btn" data-tab="chainasia" onclick="switchTab('chainasia')">ChainAsia IG</button>
+      <button class="nav-btn" data-tab="chainasia_reels" onclick="switchTab('chainasia_reels')">ChainAsia Reels</button>
+      <button class="nav-btn" data-tab="source" onclick="switchTab('source')">Source</button>
       <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Logs</button>
     </aside>
 
@@ -229,27 +232,31 @@ export function renderAdminHTML() {
       </header>
 
       <div id="top-tabs" class="tabs">
-        <button class="nav-btn active" data-tab="projects" onclick="switchTab('projects')">Projects</button>
+        <button class="nav-btn active" data-tab="analitik" onclick="switchTab('analitik')">Analytics</button>
+        <button class="nav-btn" data-tab="projects" onclick="switchTab('projects')">Projects</button>
         <button class="nav-btn" data-tab="contents" onclick="switchTab('contents')">Content</button>
         <button class="nav-btn" data-tab="jadwal" onclick="switchTab('jadwal')">Schedule</button>
-        <button class="nav-btn" data-tab="analitik" onclick="switchTab('analitik')">Analytics</button>
         <button class="nav-btn" data-tab="youtube" onclick="switchTab('youtube')">YouTube</button>
         <button class="nav-btn" data-tab="tiktok" onclick="switchTab('tiktok')">TikTok</button>
         <button class="nav-btn" data-tab="fb_reels" onclick="switchTab('fb_reels')">FB Reels</button>
         <button class="nav-btn" data-tab="instagram" onclick="switchTab('instagram')">Instagram</button>
         <button class="nav-btn" data-tab="chainasia" onclick="switchTab('chainasia')">ChainAsia IG</button>
+        <button class="nav-btn" data-tab="chainasia_reels" onclick="switchTab('chainasia_reels')">ChainAsia Reels</button>
+        <button class="nav-btn" data-tab="source" onclick="switchTab('source')">Source</button>
         <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">Logs</button>
       </div>
 
-      <div id="tab-projects"></div>
+      <div id="tab-projects" class="hidden"></div>
       <div id="tab-contents" class="hidden"></div>
       <div id="tab-jadwal" class="hidden"></div>
-      <div id="tab-analitik" class="hidden"></div>
+      <div id="tab-analitik"></div>
       <div id="tab-youtube" class="hidden"></div>
       <div id="tab-tiktok" class="hidden"></div>
       <div id="tab-fb_reels" class="hidden"></div>
       <div id="tab-instagram" class="hidden"></div>
       <div id="tab-chainasia" class="hidden"></div>
+      <div id="tab-chainasia_reels" class="hidden"></div>
+      <div id="tab-source" class="hidden"></div>
       <div id="tab-logs" class="hidden"></div>
     </div>
   </div>
@@ -387,6 +394,35 @@ export function renderAdminHTML() {
       <div id="pv-body"></div>
       <div class="actions" style="justify-content:flex-end;margin-top:8px">
         <button class="secondary" onclick="closeModal('modal-post-view')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Zernio Posts Popup Modal -->
+  <div id="modal-zernio-posts" class="modal-backdrop hidden" onclick="if(event.target===this)closeModal('modal-zernio-posts')">
+    <div class="modal-card" style="max-width:720px;max-height:85vh;overflow-y:auto">
+      <div class="modal-head">
+        <b id="zp-title">Zernio Top Posts</b>
+        <button class="secondary" onclick="closeModal('modal-zernio-posts')">Close</button>
+      </div>
+      <div id="zp-meta" class="subtitle" style="margin-bottom:10px"></div>
+      <div id="zp-body"></div>
+      <div class="actions" style="justify-content:flex-end;margin-top:10px">
+        <button class="secondary" onclick="closeModal('modal-zernio-posts')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Account Info Popup Modal -->
+  <div id="modal-account-info" class="modal-backdrop hidden" onclick="if(event.target===this)closeModal('modal-account-info')">
+    <div class="modal-card" style="max-width:600px;max-height:85vh;overflow-y:auto">
+      <div class="modal-head">
+        <b id="ai-title">Account Connection Info</b>
+        <button class="secondary" onclick="closeModal('modal-account-info')">Close</button>
+      </div>
+      <div id="ai-body" style="font-size:0.84rem"></div>
+      <div class="actions" style="justify-content:flex-end;margin-top:12px">
+        <button class="secondary" onclick="closeModal('modal-account-info')">Close</button>
       </div>
     </div>
   </div>
@@ -687,7 +723,7 @@ export function renderAdminHTML() {
     }
 
     function switchTab(name) {
-      ['projects', 'contents', 'jadwal', 'analitik', 'youtube', 'tiktok', 'fb_reels', 'instagram', 'chainasia', 'logs'].forEach(t => {
+      ['projects', 'contents', 'jadwal', 'analitik', 'youtube', 'tiktok', 'fb_reels', 'instagram', 'chainasia', 'chainasia_reels', 'source', 'logs'].forEach(t => {
         document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
       });
       document.querySelectorAll('.nav-btn').forEach(b => {
@@ -707,7 +743,7 @@ export function renderAdminHTML() {
         applyNavMode(localStorage.getItem(MODE_KEY) || 'tab');
         document.getElementById('myt-clock').textContent = status.mytNow + ' • UTM 24/7 Engine (8 Active Accounts incl. YT)';
         connectRealtime();
-        await Promise.allSettled([loadPushedProjects(), loadContents(), loadCalendar(), loadAnalytics(status), loadYouTube(), loadTikTok(), loadFbReels(), loadInstagram(), loadChainAsia(), loadLogs()]);
+        await Promise.allSettled([loadPushedProjects(), loadContents(), loadCalendar(), loadAnalytics(status), loadYouTube(), loadTikTok(), loadFbReels(), loadInstagram(), loadChainAsia(), loadChainAsiaReels(), loadSource(), loadLogs()]);
       } catch (e) {
         if (e.message !== 'Unauthorized') toast(e.message);
       } finally {
@@ -1121,11 +1157,73 @@ export function renderAdminHTML() {
         '<div class="cal-grid">' + dayHeaders + cells + '</div>';
     }
 
-    async function loadAnalytics(statusData) {
+    let analyticsZernioCardsMap = {};
+    let analyticsConnMap = {};
+    let lastStatusDataCache = null;
+
+    function openZernioPostsModal(key) {
+      const card = analyticsZernioCardsMap[key];
+      if (!card) return;
+      document.getElementById('zp-title').textContent = card.handle + ' — Top Posts (' + card.platform + ')';
+      const t = card.totals || {};
+      document.getElementById('zp-meta').textContent =
+        card.publishedPosts + ' published • Views: ' + t.views + ' • Impr: ' + t.impressions + ' • Reach: ' + t.reach + ' • Likes: ' + t.likes + ' • Shares: ' + t.shares + ' • Saves: ' + t.saves + (card.avgWatchSec ? ' • Avg Watch: ' + card.avgWatchSec + 's' : '');
+      const posts = card.topPosts || [];
+      document.getElementById('zp-body').innerHTML = posts.length === 0
+        ? '<div class="subtitle">No Zernio post data available for this account yet.</div>'
+        : posts.map((p, idx) => {
+            const dt = p.publishedAt ? new Date(p.publishedAt).toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur' }) : '-';
+            const linkBtn = p.url ? ' <a href="' + String(p.url).replace(/"/g, '&quot;') + '" target="_blank" style="font-size:0.75rem">Open ↗</a>' : '';
+            return \`
+              <div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:0.82rem">
+                <div style="display:flex;justify-content:space-between;gap:8px">
+                  <span><b>#\${idx + 1}</b> \${String(p.hook || '(No caption)').replace(/</g, '&lt;')}\${linkBtn}</span>
+                  <span class="subtitle" style="white-space:nowrap">Score: <b>\${p.score}</b></span>
+                </div>
+                <div class="subtitle" style="margin-top:3px">Views: <b>\${p.views}</b> • Impr: \${p.impressions} • Reach: \${p.reach} • Likes: \${p.likes} • Comments: \${p.comments} • Shares: \${p.shares} • Saves: \${p.saves} • \${dt} MYT</div>
+              </div>
+            \`;
+          }).join('');
+      openModal('modal-zernio-posts');
+    }
+
+    function openAccountInfoModal(role) {
+      const info = analyticsConnMap[role];
+      if (!info) return;
+      document.getElementById('ai-title').textContent = info.handle + ' (' + role + ')';
+      const esc = (v) => String(v || '-').replace(/</g, '&lt;');
+      const zExp = info.zernioTokenExpiresAt ? new Date(info.zernioTokenExpiresAt).toLocaleDateString('en-GB') : '-';
+      document.getElementById('ai-body').innerHTML = \`
+        <div style="display:grid;grid-template-columns:140px 1fr;gap:6px 10px;line-height:1.45">
+          <span class="subtitle">Name / Service</span><b>\${esc(info.name)} (\${esc(info.service)})</b>
+          <span class="subtitle">Buffer Channel ID</span><code>\${esc(info.channelId)}</code>
+          <span class="subtitle">Buffer Token Env</span><span><code>\${esc(info.bufferTokenEnv)}</code> <span class="badge \${info.bufferApiStatus === 'ACTIVE' ? 'badge-SENT' : 'badge-ERROR'}">\${esc(info.bufferApiStatus || 'UNKNOWN')}</span>\${info.bufferApiDetail && info.bufferApiStatus !== 'ACTIVE' ? ' <small style="color:var(--danger)">(' + esc(info.bufferApiDetail) + ')</small>' : ''}</span>
+          <span class="subtitle">Buffer Email</span><b>\${esc(info.bufferEmail || '-')}</b>
+          <span class="subtitle">Buffer Name</span><span>\${esc(info.bufferName || '-')}</span>
+          <span class="subtitle">Zernio Status</span><b>\${info.zernioConnected ? '<span style="color:var(--danger)">analytic on (zernio)</span>' : 'Not connected'}</b>
+          \${info.zernioConnected ? \`
+            <span class="subtitle">Zernio Token Env</span><span><code>\${esc(info.zernioTokenEnv)}</code> <span class="badge \${info.zernioApiStatus === 'ACTIVE' ? 'badge-SENT' : 'badge-ERROR'}">\${esc(info.zernioApiStatus || 'UNKNOWN')}</span></span>
+            <span class="subtitle">Zernio Account ID</span><code>\${esc(info.zernioAccountId)}</code>
+            <span class="subtitle">Zernio Owner</span><b>\${esc(info.zernioOwnerName || '-')}</b>
+            <span class="subtitle">Connected Username</span><span>@\${esc(info.zernioUsername || '-')} (\${esc(info.zernioDisplayName || '-')})</span>
+            <span class="subtitle">Platform User</span><span>\${esc(info.zernioPlatformUser || '-')}</span>
+            <span class="subtitle">Followers / Exp</span><span>\${info.zernioFollowers ?? '-'} • Exp: \${zExp}</span>
+          \` : ''}
+        </div>
+      \`;
+      openModal('modal-account-info');
+    }
+
+    async function loadAnalytics(statusData, forceRefresh = false) {
+      if (statusData) lastStatusDataCache = statusData;
+      const useStatus = statusData || lastStatusDataCache || {};
       const ym = calYear + '-' + String(calMonth + 1).padStart(2, '0');
-      const an = await api('/api/analytics?month=' + ym);
+      const an = await api('/api/analytics?month=' + ym + (forceRefresh ? '&refresh=1' : ''));
       const statusMap = {};
-      for (const a of (statusData?.accounts || [])) statusMap[a.role] = a;
+      for (const a of (useStatus?.accounts || [])) statusMap[a.role] = a;
+      analyticsConnMap = an.accountConnections || {};
+      analyticsZernioCardsMap = {};
+      for (const c of (an.zernioCards || [])) analyticsZernioCardsMap[c.key] = c;
 
       const summaryHtml = \`
         <div class="grid-2" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
@@ -1142,32 +1240,51 @@ export function renderAdminHTML() {
           ? '<span class="badge badge-ERROR">Disconnected</span>'
           : (a.isDisconnected === false ? '<span class="badge badge-SENT">Connected</span>' : '');
         return \`
-          <div class="card">
+          <div class="card" style="cursor:pointer" onclick="openAccountInfoModal('\${a.role}')" title="Click to view Buffer, Zernio, & account connection details">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
               <div><span class="badge badge-\${a.role}">\${a.handle}</span> \${connBadge}</div>
               <span class="subtitle">Today: <b>\${st.publishedToday || 0}/\${st.maxPerDay || 1}</b></span>
             </div>
             <div class="subtitle" style="margin-top:4px">\${st.description || ''}</div>
-            <div class="subtitle" style="margin-top:4px">Sent: <b>\${a.published}</b> • Scheduled: <b>\${a.scheduled}</b> • Errors: <b>\${a.failed}</b></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px">
+              <span class="subtitle">Sent: <b>\${a.published}</b> • Scheduled: <b>\${a.scheduled}</b> • Errors: <b>\${a.failed}</b></span>
+              <span class="subtitle" style="font-size:0.72rem;color:var(--primary)">Account Info ↗</span>
+            </div>
           </div>
         \`;
       }).join('') + '</div>';
 
-      const maxAcc = Math.max(1, ...(an.perAccount || []).map(a => a.published + a.scheduled + a.failed));
-      const accBars = (an.perAccount || []).map(a => {
-        const total = a.published + a.scheduled + a.failed;
-        const wPub = Math.round((a.published / maxAcc) * 100);
-        const wSch = Math.round((a.scheduled / maxAcc) * 100);
-        const wErr = Math.round((a.failed / maxAcc) * 100);
+      const zernioRoles = new Set(an.zernioConnectedRoles || []);
+      const maxPubAcc = Math.max(1, ...(an.perAccount || []).map(a => a.published || 0));
+      const accPubBars = (an.perAccount || []).map(a => {
+        const wPub = Math.round(((a.published || 0) / maxPubAcc) * 100);
+        const zernioTag = zernioRoles.has(a.role)
+          ? '<span style="color:var(--danger);font-weight:600;font-size:0.72rem;margin-left:6px">analytic on (zernio)</span>'
+          : '';
         return \`
           <div style="margin-bottom:8px">
             <div style="display:flex;justify-content:space-between;font-size:0.78rem;margin-bottom:2px">
-              <b>\${a.handle}</b><span class="subtitle">\${total} posts</span>
+              <span><b>\${a.handle}</b>\${zernioTag}</span><span class="subtitle">\${a.published || 0} published</span>
             </div>
-            <div style="display:flex;height:12px;background:var(--surface-2);border-radius:4px;overflow:hidden">
-              <div style="width:\${wPub}%;background:var(--success)" title="Sent: \${a.published}"></div>
-              <div style="width:\${wSch}%;background:var(--primary)" title="Scheduled: \${a.scheduled}"></div>
-              <div style="width:\${wErr}%;background:var(--danger)" title="Errors: \${a.failed}"></div>
+            <div style="display:flex;height:10px;background:var(--surface-2);border-radius:4px;overflow:hidden">
+              <div style="width:\${wPub}%;background:var(--success)" title="Published: \${a.published || 0}"></div>
+            </div>
+          </div>
+        \`;
+      }).join('');
+
+      const maxSchAcc = Math.max(1, ...(an.perAccount || []).map(a => (a.scheduled || 0) + (a.failed || 0)));
+      const accSchBars = (an.perAccount || []).map(a => {
+        const wSch = Math.round(((a.scheduled || 0) / maxSchAcc) * 100);
+        const wErr = Math.round(((a.failed || 0) / maxSchAcc) * 100);
+        return \`
+          <div style="margin-bottom:8px">
+            <div style="display:flex;justify-content:space-between;font-size:0.78rem;margin-bottom:2px">
+              <b>\${a.handle}</b><span class="subtitle">\${a.scheduled || 0} scheduled\${a.failed ? ' • ' + a.failed + ' errors' : ''}</span>
+            </div>
+            <div style="display:flex;height:10px;background:var(--surface-2);border-radius:4px;overflow:hidden">
+              <div style="width:\${wSch}%;background:var(--primary)" title="Scheduled: \${a.scheduled || 0}"></div>
+              <div style="width:\${wErr}%;background:var(--danger)" title="Errors: \${a.failed || 0}"></div>
             </div>
           </div>
         \`;
@@ -1190,43 +1307,38 @@ export function renderAdminHTML() {
             \`;
           }).join('') + '</div>';
 
-      const igAn = an.igAnalytics || { summary: [], topPosts: [] };
-      const igSummaryHtml = (igAn.summary || []).length === 0
-        ? '<div class="subtitle">Belum ada data analitik Instagram tersinkron.</div>'
-        : '<div class="grid-2" style="margin-bottom:10px">' + igAn.summary.map(s => {
-            const label = s.account_role === 'ig_chainasia' ? '@chainasiaconnect.co.id' : '@mijdigital2026';
+      const zCards = an.zernioCards || [];
+      const zCardsHtml = zCards.length === 0
+        ? '<div class="subtitle">No Zernio analytics data synced yet.</div>'
+        : '<div class="grid-2">' + zCards.map(c => {
+            const t = c.totals || {};
+            const ch = c.dailyChart || [];
+            const maxV = Math.max(1, ...ch.map(d => d.views || 0));
+            const miniBars = ch.length === 0
+              ? '<div class="subtitle" style="font-size:0.72rem">No daily chart data yet</div>'
+              : '<div style="display:flex;align-items:flex-end;gap:4px;height:52px;margin-top:8px;padding-top:4px">' + ch.map(d => {
+                  const h = d.views > 0 ? Math.max(5, Math.round((d.views / maxV) * 42)) : 3;
+                  return '<div style="flex:1;min-width:6px;display:flex;flex-direction:column;align-items:center" title="' + d.date + ': ' + d.views + ' views/impr (' + d.posts + ' posts)"><div style="width:100%;max-width:16px;height:' + h + 'px;background:#ef4444;border-radius:3px 3px 0 0;opacity:0.85"></div></div>';
+                }).join('') + '</div><div style="display:flex;justify-content:space-between;font-size:0.68rem;color:var(--muted);margin-top:2px"><span>' + ch[0].date.slice(5) + '</span><span>Last ' + ch.length + ' days</span><span>' + ch[ch.length - 1].date.slice(5) + '</span></div>';
             return \`
-              <div class="card" style="background:var(--surface-2);margin:0">
-                <b>\${label}</b> <span class="subtitle">(\${s.posts} published)</span>
+              <div class="card" style="background:var(--surface-2);margin:0;cursor:pointer" onclick="openZernioPostsModal('\${c.key}')" title="Click to view post list in popup">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                  <div><b>\${c.handle}</b> <span class="subtitle">(\${c.publishedPosts} published)</span></div>
+                  <span style="color:var(--danger);font-size:0.72rem;font-weight:600">\${c.platform} • View Posts ↗</span>
+                </div>
                 <div class="subtitle" style="margin-top:4px">
-                  Reach: <b>\${s.reach}</b> • Views: <b>\${s.views}</b> • Impressions: <b>\${s.impressions}</b><br/>
-                  Likes: <b>\${s.likes}</b> • Comments: <b>\${s.comments}</b> • Saves: <b>\${s.saves}</b> • Shares: <b>\${s.shares}</b> • Follows: <b>\${s.follows}</b>
+                  Reach: <b>\${t.reach}</b> • Views: <b>\${t.views}</b> • Impressions: <b>\${t.impressions}</b><br/>
+                  Likes: <b>\${t.likes}</b> • Comments: <b>\${t.comments}</b> • Saves: <b>\${t.saves}</b> • Shares: <b>\${t.shares}</b>\${c.avgWatchSec ? ' • Watch: <b>' + c.avgWatchSec + 's</b>' : ''}
                 </div>
+                \${miniBars}
               </div>
             \`;
           }).join('') + '</div>';
-
-      const igTopPostsHtml = (igAn.topPosts || []).length === 0
-        ? ''
-        : '<div style="margin-top:8px"><b style="font-size:0.85rem">Top Published IG Posts (Zernio)</b>' + igAn.topPosts.map(p => {
-            const label = p.account_role === 'ig_chainasia' ? '@chainasiaconnect.co.id' : '@mijdigital2026';
-            return \`
-              <div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:0.8rem">
-                <div style="display:flex;justify-content:space-between;gap:8px">
-                  <span><span class="badge badge-\${p.account_role}">\${label}</span> <b>\${String(p.title || '').replace(/</g, '&lt;')}</b></span>
-                  <span class="subtitle">Score: <b>\${p.traffic_score}</b></span>
-                </div>
-                <div class="subtitle">Reach: \${p.reach} • Views: \${p.views} • Likes: \${p.likes} • Saves: \${p.saves} • Shares: \${p.shares}</div>
-              </div>
-            \`;
-          }).join('') + '</div>';
-
-      const igAnalyticsCard = '<div class="card"><b>Instagram Zernio Analytics (MIJ & ChainAsia)</b><div class="subtitle" style="margin-bottom:8px">Metrik real-time per postingan dari Zernio API</div>' + igSummaryHtml + igTopPostsHtml + '</div>';
 
       const fbSplit = an.fbPostVsReels || [];
       const maxFbSplit = Math.max(1, ...fbSplit.map(d => Math.max(d.postCount || 0, d.reelsCount || 0)));
       const fbSplitChart = fbSplit.length === 0
-        ? '<div class="subtitle">Belum ada data FB Post atau FB Reels bulan ini.</div>'
+        ? '<div class="subtitle">No FB Post or FB Reels data this month yet.</div>'
         : '<div style="display:flex;align-items:flex-end;gap:10px;height:130px;padding-top:12px;overflow-x:auto">' + fbSplit.map(d => {
             const hp = d.postCount > 0 ? Math.max(8, Math.round((d.postCount / maxFbSplit) * 90)) : 2;
             const hr = d.reelsCount > 0 ? Math.max(8, Math.round((d.reelsCount / maxFbSplit) * 90)) : 2;
@@ -1241,18 +1353,167 @@ export function renderAdminHTML() {
               </div>
             \`;
           }).join('') + '</div>';
-      const fbSplitCard = '<div class="card"><b>FB Page: Feed Post vs Reels (' + ym + ')</b><div class="subtitle" style="margin-bottom:6px">Abu-abu: FB Post (fb_main) • Biru: FB Reels (fb_reels)</div>' + fbSplitChart + '</div>';
+      const fbSplitCard = '<div class="card" style="background:var(--surface-2);margin:0"><b>FB Page: Feed Post vs Reels (' + ym + ')</b><div class="subtitle" style="margin-bottom:6px">Gray: FB Post (fb_main) • Blue: FB Reels (fb_reels)</div>' + fbSplitChart + '</div>';
+
+      const igSplit = an.igPostVsReels || [];
+      const maxIgSplit = Math.max(1, ...igSplit.map(d => Math.max(d.postCount || 0, d.reelsCount || 0)));
+      const igSplitChart = igSplit.length === 0
+        ? '<div class="subtitle">No IG Photo or IG Reels data this month yet.</div>'
+        : '<div style="display:flex;align-items:flex-end;gap:10px;height:130px;padding-top:12px;overflow-x:auto">' + igSplit.map(d => {
+            const hp = d.postCount > 0 ? Math.max(8, Math.round((d.postCount / maxIgSplit) * 90)) : 2;
+            const hr = d.reelsCount > 0 ? Math.max(8, Math.round((d.reelsCount / maxIgSplit) * 90)) : 2;
+            return \`
+              <div style="display:flex;flex-direction:column;align-items:center;min-width:34px" title="\${d.date}: \${d.postCount} Photo, \${d.reelsCount} Reels">
+                <div style="font-size:0.68rem;color:var(--muted)">\${d.postCount}/\${d.reelsCount}</div>
+                <div style="display:flex;align-items:flex-end;gap:3px;height:95px">
+                  <div style="width:12px;height:\${hp}px;background:#64748b;border-radius:3px 3px 0 0" title="IG Photo/Carousel: \${d.postCount}"></div>
+                  <div style="width:12px;height:\${hr}px;background:#ec4899;border-radius:3px 3px 0 0" title="IG Reels: \${d.reelsCount}"></div>
+                </div>
+                <div style="font-size:0.68rem;color:var(--muted);margin-top:3px">\${d.date.slice(8)}</div>
+              </div>
+            \`;
+          }).join('') + '</div>';
+      const igSplitCard = '<div class="card" style="background:var(--surface-2);margin:0"><b>Instagram (@mijdigital2026): Photo/Carousel vs Reels (' + ym + ')</b><div class="subtitle" style="margin-bottom:6px">Gray: IG Photo/Carousel (ig_main) • Pink: IG Reels (ig_reels)</div>' + igSplitChart + '</div>';
+
+      const combinedZernioCard = '<div class="card"><div style="margin-bottom:8px"><b>Zernio Live Analytics (All Connected Accounts)</b><div class="subtitle">Live data from Zernio API (with SQLite fallback on timeout). Click any card to view its post list.</div></div>' + zCardsHtml + '<div class="grid-2" style="margin-top:12px">' + fbSplitCard + igSplitCard + '</div></div>';
+
+      const connList = Object.values(an.accountConnections || {});
+      const bufGroups = {};
+      const zerGroups = {};
+      for (const c of connList) {
+        const bKey = c.bufferEmail || c.bufferTokenEnv || 'unknown';
+        if (!bufGroups[bKey]) bufGroups[bKey] = { email: c.bufferEmail || '-', id: c.bufferAccountId || '-', env: c.bufferTokenEnv || '-', status: c.bufferApiStatus || 'UNKNOWN', detail: c.bufferApiDetail || '', channels: {} };
+        const chKey = c.channelId || c.role;
+        if (!bufGroups[bKey].channels[chKey]) {
+          bufGroups[bKey].channels[chKey] = { label: c.handle, roles: [c.role] };
+        } else if (!bufGroups[bKey].channels[chKey].roles.includes(c.role)) {
+          bufGroups[bKey].channels[chKey].roles.push(c.role);
+        }
+        if (c.zernioConnected) {
+          const zKey = c.zernioTokenEnv + ':' + (c.zernioOwnerName || '-');
+          if (!zerGroups[zKey]) zerGroups[zKey] = { owner: c.zernioOwnerName || '-', env: c.zernioTokenEnv || '-', status: c.zernioApiStatus || 'UNKNOWN', detail: c.zernioApiDetail || '', accounts: [] };
+          if (!zerGroups[zKey].accounts.some(a => a.id === c.zernioAccountId)) {
+            zerGroups[zKey].accounts.push({ id: c.zernioAccountId, platform: c.service, username: c.zernioUsername || c.handle, role: c.role });
+          }
+        }
+      }
+      const bufArr = Object.values(bufGroups).map(b => {
+        const chList = Object.values(b.channels).map(ch => ch.label + ' (' + ch.roles.join(' + ') + ')');
+        return { ...b, channelCount: Object.keys(b.channels).length, handles: chList };
+      });
+      const zerArr = Object.values(zerGroups);
+      const maxBufCnt = Math.max(1, ...bufArr.map(b => b.channelCount));
+      const maxZerCnt = Math.max(1, ...zerArr.map(z => z.accounts.length));
+
+      const bufChartHtml = bufArr.map(b => {
+        const w = Math.round((b.channelCount / maxBufCnt) * 100);
+        const stBadge = b.status === 'ACTIVE'
+          ? '<span class="badge badge-SENT">API ACTIVE</span>'
+          : '<span class="badge badge-ERROR">API ' + b.status + '</span>';
+        const errTip = b.status !== 'ACTIVE' && b.detail ? ' • <span style="color:var(--danger)">' + String(b.detail).replace(/</g, '&lt;') + '</span>' : '';
+        return \`
+          <div style="margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--border);font-size:0.78rem">
+            <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap">
+              <span><b>\${b.email}</b> \${stBadge}</span>
+              <span class="subtitle">\${b.channelCount}/3 channels • <code>\${b.env}</code></span>
+            </div>
+            <div style="height:8px;background:var(--surface);border-radius:4px;overflow:hidden;margin:4px 0">
+              <div style="width:\${w}%;height:100%;background:\${b.status === 'ACTIVE' ? 'var(--primary)' : 'var(--danger)'}"></div>
+            </div>
+            <div class="subtitle" style="font-size:0.72rem">ID: <code>\${b.id}</code> • Used by: \${b.handles.join(', ')}\${errTip}</div>
+          </div>
+        \`;
+      }).join('');
+
+      const zerChartHtml = zerArr.map(z => {
+        const w = Math.round((z.accounts.length / maxZerCnt) * 100);
+        const stBadge = z.status === 'ACTIVE'
+          ? '<span class="badge badge-SENT">API ACTIVE</span>'
+          : '<span class="badge badge-ERROR">API ' + z.status + '</span>';
+        const errTip = z.status !== 'ACTIVE' && z.detail ? ' • <span style="color:var(--danger)">' + String(z.detail).replace(/</g, '&lt;') + '</span>' : '';
+        const accList = z.accounts.map(a => '@' + a.username + ' [' + a.platform + ' • <code>' + a.id + '</code>]').join('<br/>');
+        return \`
+          <div style="margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--border);font-size:0.78rem">
+            <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap">
+              <span><b>Owner: \${z.owner}</b> \${stBadge}</span>
+              <span class="subtitle">\${z.accounts.length} accounts • <code>\${z.env}</code></span>
+            </div>
+            <div style="height:8px;background:var(--surface);border-radius:4px;overflow:hidden;margin:4px 0">
+              <div style="width:\${w}%;height:100%;background:\${z.status === 'ACTIVE' ? 'var(--danger)' : '#64748b'}"></div>
+            </div>
+            <div class="subtitle" style="font-size:0.72rem">\${accList}\${errTip}</div>
+          </div>
+        \`;
+      }).join('');
+
+      const accountsRegistryCard = '<div class="card"><b>Active Buffer & Zernio Accounts Registry (Email & ID)</b><div class="subtitle" style="margin-bottom:10px">Realtime overview of all Buffer emails, Zernio accounts, and API token status</div><div class="grid-2"><div class="card" style="background:var(--surface-2);margin:0"><b style="font-size:0.84rem">Buffer Accounts (' + bufArr.length + ' emails)</b><div style="margin-top:8px">' + bufChartHtml + '</div></div><div class="card" style="background:var(--surface-2);margin:0"><b style="font-size:0.84rem">Zernio Accounts (' + zerArr.length + ' API keys)</b><div style="margin-top:8px">' + zerChartHtml + '</div></div></div></div>';
+
+      const seo = an.seoArticles || { total: 0, syncedToContent: 0, lastPublishedDate: '-', nextOptimalHourMyt: 10, items: [] };
+      const seoItemsHtml = (seo.items || []).length === 0
+        ? '<div class="subtitle">No SEO articles published yet.</div>'
+        : (seo.items || []).map(it => {
+            const dt = it.published_at ? String(it.published_at).slice(0, 10) : '-';
+            const auditBadge = it.audited_by_groq
+              ? '<span class="badge badge-SENT" style="margin-left:6px">Groq Audit ' + (it.audit_score || '-') + '/100</span>'
+              : '';
+            return \`
+              <div style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+                <div style="min-width:220px;flex:1">
+                  <div style="font-size:0.82rem;font-weight:700"><a href="\${esc(it.url)}" target="_blank" style="color:var(--text)">\${esc(it.title)} ↗</a>\${auditBadge}</div>
+                  <div class="subtitle" style="font-size:0.72rem">\${esc(it.category)} • <code>\${esc(it.primary_keyword || '-')}</code> • \${esc(it.read_time || '-')} • \${dt}</div>
+                </div>
+                <a href="\${esc(it.url)}" target="_blank" class="badge badge-SCHEDULED" style="text-decoration:none">mijdigital.my ↗</a>
+              </div>
+            \`;
+          }).join('');
+
+      const seoArticlesCard = '<div class="card">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+          '<div><b>Autonomous SEO Articles Engine (<code>mijdigital.my/articles</code> • 24/7)</b><div class="subtitle">Gemini Writer → Groq 128K Auditor → Gemini Reviser • 1x/day MYT • Auto-sync to Content bank &amp; cPanel FTP</div></div>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+            '<span class="badge badge-SENT">Published: ' + (seo.total || 0) + '</span>' +
+            '<span class="badge badge-SCHEDULED">Synced Content: ' + (seo.syncedToContent || 0) + '</span>' +
+            '<span class="badge">Next Slot: ' + String(seo.nextOptimalHourMyt ?? 10).padStart(2, '0') + ':00 MYT</span>' +
+          '</div>' +
+        '</div>' +
+        seoItemsHtml +
+      '</div>';
 
       document.getElementById('tab-analitik').innerHTML =
         summaryHtml +
         accountCardsHtml +
         '<div class="grid-2">' +
-          '<div class="card"><b>Posts per Account</b><div class="subtitle" style="margin-bottom:10px">Green: Sent • Blue: Scheduled • Red: Error</div>' + accBars + '</div>' +
-          '<div class="card"><b>Daily Activity (' + ym + ')</b><div class="subtitle" style="margin-bottom:6px">Posts per date (MYT)</div>' + dayBars + '</div>' +
+          '<div class="card"><b>Published Posts per Account</b><div class="subtitle" style="margin-bottom:10px">Green: Published (Sent)</div>' + accPubBars + '</div>' +
+          '<div class="card"><b>Scheduled Queue per Account</b><div class="subtitle" style="margin-bottom:10px">Blue: Scheduled • Red: Error</div>' + accSchBars + '</div>' +
         '</div>' +
-        fbSplitCard +
-        igAnalyticsCard +
-        '<div class="card subtitle">Buffer & Zernio API Note: Delivery state is synced from Buffer API, while Instagram reach/views/likes/saves/shares are synced live from Zernio API.</div>';
+        '<div class="card"><b>Daily Activity (' + ym + ')</b><div class="subtitle" style="margin-bottom:6px">Posts per date (MYT)</div>' + dayBars + '</div>' +
+        seoArticlesCard +
+        combinedZernioCard +
+        accountsRegistryCard +
+        '<div class="card subtitle">Buffer & Zernio API Note: Delivery state is synced from Buffer API, while Instagram, Facebook, TikTok, X, & Threads metrics are synced live from Zernio API.</div>';
+    }
+
+    function calcNextSlotLabel(slots, readyIdx, todayCount) {
+      const now = new Date();
+      const mytParts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hour12: false }).format(now).split(':');
+      const nowMin = Number(mytParts[0]) * 60 + Number(mytParts[1]);
+      let rem = readyIdx;
+      let dayOffset = 0;
+      let idx = todayCount;
+      while (true) {
+        for (let i = idx; i < slots.length; i++) {
+          const [hh, mm] = slots[i].split(':').map(Number);
+          const slotMin = hh * 60 + mm;
+          if (dayOffset === 0 && slotMin < nowMin) continue;
+          if (rem === 0) {
+            return (dayOffset === 0 ? 'Today ' : (dayOffset === 1 ? 'Tomorrow ' : '+' + dayOffset + 'd ')) + slots[i] + ' MYT';
+          }
+          rem--;
+        }
+        dayOffset++;
+        idx = 0;
+        if (dayOffset > 14) return slots[0] + ' MYT';
+      }
     }
 
     async function loadFbReels() {
@@ -1260,17 +1521,26 @@ export function renderAdminHTML() {
         const res = await api('/api/fb-reels');
         const ideas = res.ideas || [];
         const jobs = res.jobs || [];
-        const topCard = '<div class="card"><div class="row-between"><div><h3 style="margin:0">Facebook Page Reels Studio (MIJ Digital)</h3><div class="subtitle">Isolated Idea Producer + Poster • Target: ' + res.todayCount + '/' + res.maxPerDay + ' Reels hari ini • Stok READY: <b>' + res.readyStock + '</b> • Ide NEW: <b>' + res.newIdeas + '</b></div></div></div></div>';
+        const fbSlots = ['08:35', '10:25', '12:15', '14:05', '15:55', '17:45', '19:35', '21:20'];
+        const readyIds = jobs.filter(x => x.status === 'READY').sort((a, b) => a.id - b.id).map(x => x.id);
+        const topCard = '<div class="card"><div class="row-between"><div><h3 style="margin:0">Facebook Page Reels Studio (MIJ Digital)</h3><div class="subtitle">Isolated Idea Producer + Poster • Target: ' + res.todayCount + '/' + res.maxPerDay + ' Reels today • READY Stock: <b>' + res.readyStock + '</b> • New Ideas: <b>' + res.newIdeas + '</b></div></div></div></div>';
 
-        const jobsHtml = '<div class="card"><h3 style="margin-top:0">FB Reels Queue & Published (' + jobs.length + ')</h3>' + (jobs.length === 0 ? '<div class="subtitle">Belum ada video FB Reels.</div>' : jobs.map(j => {
+        const jobsHtml = '<div class="card"><h3 style="margin-top:0">FB Reels Queue & Published (' + jobs.length + ')</h3>' + (jobs.length === 0 ? '<div class="subtitle">No FB Reels videos yet.</div>' : jobs.map(j => {
           const badgeCls = j.status === 'PUBLISHED' ? 'PUBLISHED' : (j.status === 'SCHEDULED' ? 'SCHEDULED' : (j.status === 'PUBLISH_FAILED' || j.status === 'FAILED' ? 'ERROR' : 'APPROVED'));
           const badge = '<span class="badge badge-' + badgeCls + '">' + j.status + '</span>';
           const timeMYT = j.updated_at ? new Date(j.updated_at + 'Z').toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur' }) : '';
+          let schedLabel = '';
+          if (j.status === 'READY') {
+            const rIdx = readyIds.indexOf(j.id);
+            schedLabel = ' • <b>Upload Schedule: ' + calcNextSlotLabel(fbSlots, rIdx >= 0 ? rIdx : 0, res.todayCount || 0) + '</b>';
+          } else if (j.status === 'PUBLISHED' || j.status === 'SCHEDULED') {
+            schedLabel = ' • <b>' + (j.status === 'PUBLISHED' ? 'Published' : 'Scheduled') + ': ' + timeMYT + '</b>';
+          }
           const errHtml = j.error_message ? '<div style="color:var(--danger);font-size:0.8rem;margin-top:4px">' + String(j.error_message).replace(/</g, '&lt;') + '</div>' : '';
-          return '<div class="card" style="background:var(--surface-2);margin-bottom:8px"><div class="row-between"><div><span class="badge badge-fb_reels">' + j.category + '</span> <b>' + String(j.header_sub || '').replace(/</g, '&lt;') + '</b> ' + badge + '<div class="subtitle">Pixabay: ' + (j.pixabay_video_id || '-') + ' • ' + Math.round(j.duration_sec) + 's • ' + timeMYT + (j.fb_post_id ? ' • Buffer ID: ' + j.fb_post_id : '') + '</div></div><div class="actions"><a href="' + j.video_url + '" target="_blank"><button class="secondary">Watch</button></a></div></div>' + errHtml + '<div style="font-size:0.82rem;margin-top:6px;white-space:pre-wrap;color:var(--muted)">' + String(j.caption_text || '').replace(/</g, '&lt;') + '</div></div>';
+          return '<div class="card" style="background:var(--surface-2);margin-bottom:8px"><div class="row-between"><div><span class="badge badge-fb_reels">' + j.category + '</span> <b>' + String(j.header_sub || '').replace(/</g, '&lt;') + '</b> ' + badge + '<div class="subtitle">Pixabay: ' + (j.pixabay_video_id || '-') + ' • ' + Math.round(j.duration_sec) + 's • Created: ' + timeMYT + schedLabel + (j.fb_post_id ? ' • Buffer ID: ' + j.fb_post_id : '') + '</div></div><div class="actions"><a href="' + j.video_url + '" target="_blank"><button class="secondary">Watch</button></a></div></div>' + errHtml + '<div style="font-size:0.82rem;margin-top:6px;white-space:pre-wrap;color:var(--muted)">' + String(j.caption_text || '').replace(/</g, '&lt;') + '</div></div>';
         }).join('')) + '</div>';
 
-        const ideasHtml = '<div class="card"><h3 style="margin-top:0">FB Reels Idea Pool (' + ideas.length + ')</h3>' + (ideas.length === 0 ? '<div class="subtitle">Belum ada ide di antrian.</div>' : ideas.map(i => '<div style="padding:8px 0;border-bottom:1px solid var(--border)"><span class="badge badge-INFO">' + i.status + '</span> <span class="badge badge-fb_reels">' + i.category + '</span> <b>' + String(i.header_sub || '').replace(/</g, '&lt;') + '</b></div>').join('')) + '</div>';
+        const ideasHtml = '<div class="card"><h3 style="margin-top:0">FB Reels Idea Pool (' + ideas.length + ')</h3>' + (ideas.length === 0 ? '<div class="subtitle">No ideas in queue yet.</div>' : ideas.map(i => '<div style="padding:8px 0;border-bottom:1px solid var(--border)"><span class="badge badge-INFO">' + i.status + '</span> <span class="badge badge-fb_reels">' + i.category + '</span> <b>' + String(i.header_sub || '').replace(/</g, '&lt;') + '</b></div>').join('')) + '</div>';
 
         document.getElementById('tab-fb_reels').innerHTML = topCard + jobsHtml + ideasHtml;
       } catch (e) {
@@ -1282,7 +1552,7 @@ export function renderAdminHTML() {
       try {
         const [ideasRes, jobsRes] = await Promise.all([api('/api/video/ideas'), api('/api/video/jobs')]);
         const ideas = ideasRes.items || [];
-        const jobs = jobsRes.items || [];
+        const jobs = (jobsRes.items || []).filter(j => j.status !== 'TT_ONLY');
         const topCard = '<div class="card"><div class="row-between"><div><h3 style="margin:0">YouTube Shorts Studio (MIJ Digital)</h3><div class="subtitle">Isolated Video Engine (marketing-mij-video.service) • English Shorts • Real-Time SEO + Anti-Duplicate</div></div></div></div>';
 
         const jobsHtml = '<div class="card"><h3 style="margin-top:0">Rendered Videos & Shorts (' + jobs.length + ')</h3>' + (jobs.length === 0 ? '<div class="subtitle">No rendered videos yet.</div>' : jobs.map(j => {
@@ -1291,7 +1561,12 @@ export function renderAdminHTML() {
           const timeMYT = (j.updated_myt || j.created_myt || j.created_at || '') + ' MYT';
           const cleanErr = String(j.error_message || '').replace(/^Buffer createPost gagal:\s*/i, '');
           const errHtml = cleanErr ? '<div style="color:#dc2626;font-size:0.78rem;margin-top:4px">' + cleanErr.replace(/</g, '&lt;') + '</div>' : '';
-          return '<div class="card" style="background:var(--surface-2);margin-bottom:8px"><div class="row-between"><div><b>' + j.title.replace(/</g, '&lt;') + '</b> ' + badge + '<div class="subtitle">Style: ' + j.style_id + ' • ' + Math.round(j.duration_sec) + 's • ' + timeMYT + (j.youtube_post_id ? ' • Buffer ID: ' + j.youtube_post_id : '') + '</div></div><div class="actions"><a href="' + j.watch_url + '" target="_blank"><button class="secondary">Watch</button></a></div></div>' + errHtml + '<div style="font-size:0.82rem;margin-top:6px;white-space:pre-wrap;color:var(--muted)">' + (j.caption_text || '').replace(/</g, '&lt;') + '</div></div>';
+          const schedInfo = j.status === 'READY'
+            ? ' • <b>Upload Schedule: 20:00 MYT</b>'
+            : (j.status === 'SCHEDULED'
+                ? ' • <b>Scheduled Upload: ' + (j.scheduled_for || (j.style_id === 'b9-whiteboard-long' ? (String(j.created_myt || '').slice(0, 10) + ' 20:00 MYT (Buffer)') : 'Buffer Queue')) + '</b>'
+                : (j.status === 'PUBLISHED' ? ' • <b>Published: ' + timeMYT + '</b>' : ''));
+          return '<div class="card" style="background:var(--surface-2);margin-bottom:8px"><div class="row-between"><div><b>' + j.title.replace(/</g, '&lt;') + '</b> ' + badge + '<div class="subtitle">Style: ' + j.style_id + ' • ' + Math.round(j.duration_sec) + 's • Created: ' + (j.created_myt || j.created_at || '') + ' MYT' + schedInfo + (j.youtube_post_id ? ' • Buffer ID: ' + j.youtube_post_id : '') + '</div></div><div class="actions"><a href="' + j.watch_url + '" target="_blank"><button class="secondary">Watch</button></a></div></div>' + errHtml + '<div style="font-size:0.82rem;margin-top:6px;white-space:pre-wrap;color:var(--muted)">' + (j.caption_text || '').replace(/</g, '&lt;') + '</div></div>';
         }).join('')) + '</div>';
 
         const ideasHtml = '<div class="card"><h3 style="margin-top:0">Organic SEO Video Ideas (' + ideas.length + ')</h3>' + (ideas.length === 0 ? '<div class="subtitle">No ideas yet.</div>' : ideas.map(i => '<div style="padding:8px 0;border-bottom:1px solid var(--border)"><div class="row-between"><b>' + i.title.replace(/</g, '&lt;') + '</b><span class="badge">' + i.style_id + ' · ' + i.status + '</span></div><div class="subtitle">' + (i.created_myt || i.created_at || '') + ' MYT • SEO: ' + (i.seo_keyword || '-') + ' • ' + (i.layman_analogy || '').replace(/</g, '&lt;') + '</div></div>').join('')) + '</div>';
@@ -1302,11 +1577,23 @@ export function renderAdminHTML() {
       }
     }
 
+    async function loadSource() {
+      try {
+        const res = await api('/api/video/generated-images');
+        const genImgs = res.items || [];
+        const topCard = '<div class="card"><div class="row-between"><div><h3 style="margin:0">Source — Generated Images (' + genImgs.length + ')</h3><div class="subtitle">Semua file gambar hasil generate AI tersimpan permanen di disk • Diurutkan dari terbaru</div></div><button class="secondary" onclick="loadSource()">Refresh</button></div></div>';
+        const tableHtml = '<div class="card">' + (genImgs.length === 0 ? '<div class="subtitle">Belum ada gambar hasil generate.</div>' : '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:0.84rem"><thead><tr style="text-align:left;border-bottom:1px solid var(--border);color:var(--muted)"><th style="padding:8px 6px">Tanggal (MYT)</th><th style="padding:8px 6px">Nama File</th><th style="padding:8px 6px">Tipe</th><th style="padding:8px 6px">Ukuran</th><th style="padding:8px 6px;text-align:right">Aksi</th></tr></thead><tbody>' + genImgs.map(im => '<tr style="border-bottom:1px solid var(--border)"><td style="padding:8px 6px;white-space:nowrap;color:var(--muted)">' + im.dateMYT + '</td><td style="padding:8px 6px;font-family:monospace">' + im.filename.replace(/</g, '&lt;') + '</td><td style="padding:8px 6px"><span class="badge">' + im.kind + '</span></td><td style="padding:8px 6px;color:var(--muted)">' + im.sizeKB + ' KB</td><td style="padding:8px 6px;text-align:right"><a href="' + im.url + '" target="_blank"><button class="secondary" style="padding:4px 10px;font-size:0.78rem">Lihat</button></a></td></tr>').join('') + '</tbody></table></div>') + '</div>';
+        document.getElementById('tab-source').innerHTML = topCard + tableHtml;
+      } catch (e) {
+        document.getElementById('tab-source').innerHTML = '<div class="card">Error loading Source tab: ' + e.message + '</div>';
+      }
+    }
+
     async function loadTikTok() {
       try {
         const [ideasRes, jobsRes] = await Promise.all([api('/api/video/ideas'), api('/api/video/jobs')]);
         const ideas = (ideasRes.items || []).filter(i => i.style_id !== 'b9-whiteboard-long');
-        const jobs = (jobsRes.items || []).filter(j => j.style_id !== 'b9-whiteboard-long' && j.tiktok_status !== 'SKIPPED_LONG');
+        const jobs = (jobsRes.items || []).filter(j => j.style_id !== 'b9-whiteboard-long' && j.tiktok_status !== 'SKIPPED_LONG' && j.tiktok_status !== 'SKIPPED_YT_ONLY');
         const topCard = '<div class="card"><div class="row-between"><div><h3 style="margin:0">TikTok Studio (MIJ Digital)</h3><div class="subtitle">MoneyPrinterTurbo (Pixabay HD + Groq) • B2B Soft-Hook • Status: <b style="color:#16a34a">ACTIVE (Auto-Post 3x/hari)</b></div></div></div></div>';
 
         const jobsHtml = '<div class="card"><h3 style="margin-top:0">TikTok Video Queue (' + jobs.length + ')</h3>' + (jobs.length === 0 ? '<div class="subtitle">No TikTok videos yet.</div>' : jobs.map(j => {
@@ -1314,7 +1601,12 @@ export function renderAdminHTML() {
           const badgeCls = ttSt === 'PUBLISHED' ? 'PUBLISHED' : (ttSt === 'SCHEDULED' ? 'SCHEDULED' : (ttSt === 'PUBLISH_FAILED' ? 'ERROR' : 'APPROVED'));
           const badge = '<span class="badge badge-' + badgeCls + '">' + ttSt + '</span>';
           const timeMYT = (j.updated_myt || j.created_myt || j.created_at || '') + ' MYT';
-          return '<div class="card" style="background:var(--surface-2);margin-bottom:8px"><div class="row-between"><div><b>' + j.title.replace(/</g, '&lt;') + '</b> ' + badge + '<div class="subtitle">Engine: ' + j.style_id + ' • ' + Math.round(j.duration_sec) + 's • ' + timeMYT + (j.tiktok_post_id ? ' • Buffer TT ID: ' + j.tiktok_post_id : '') + '</div></div><div class="actions"><a href="' + j.watch_url + '" target="_blank"><button class="secondary">Watch</button></a></div></div><div style="font-size:0.82rem;margin-top:6px;white-space:pre-wrap;color:var(--muted)">' + (j.caption_text || '').replace(/</g, '&lt;') + '</div></div>';
+          const ttSched = (ttSt === 'READY' || ttSt === 'NOT_SENT')
+            ? ' • <b>Upload Schedule: 09:00 / 12:00 / 15:00 / 18:00 / 21:00 MYT</b>'
+            : (ttSt === 'SCHEDULED'
+                ? ' • <b>Scheduled Upload: Buffer Queue</b>'
+                : (ttSt === 'PUBLISHED' ? ' • <b>Published: ' + timeMYT + '</b>' : ''));
+          return '<div class="card" style="background:var(--surface-2);margin-bottom:8px"><div class="row-between"><div><b>' + j.title.replace(/</g, '&lt;') + '</b> ' + badge + '<div class="subtitle">Engine: ' + j.style_id + ' • ' + Math.round(j.duration_sec) + 's • Created: ' + (j.created_myt || j.created_at || '') + ' MYT' + ttSched + (j.tiktok_post_id ? ' • Buffer TT ID: ' + j.tiktok_post_id : '') + '</div></div><div class="actions"><a href="' + j.watch_url + '" target="_blank"><button class="secondary">Watch</button></a></div></div><div style="font-size:0.82rem;margin-top:6px;white-space:pre-wrap;color:var(--muted)">' + (j.caption_text || '').replace(/</g, '&lt;') + '</div></div>';
         }).join('')) + '</div>';
 
         const ideasHtml = '<div class="card"><h3 style="margin-top:0">TikTok B2B Soft-Hook Ideas (' + ideas.length + ')</h3>' + (ideas.length === 0 ? '<div class="subtitle">No ideas yet.</div>' : ideas.map(i => '<div style="padding:8px 0;border-bottom:1px solid var(--border)"><div class="row-between"><b>' + i.title.replace(/</g, '&lt;') + '</b><span class="badge">' + i.style_id + ' · ' + i.status + '</span></div><div class="subtitle">' + (i.created_myt || i.created_at || '') + ' MYT • SEO: ' + (i.seo_keyword || '-') + ' • ' + (i.layman_analogy || '').replace(/</g, '&lt;') + '</div></div>').join('')) + '</div>';
@@ -1380,7 +1672,7 @@ export function renderAdminHTML() {
     async function loadInstagram() {
       try {
         const [jobsRes, ideasRes] = await Promise.all([api('/api/ig/jobs'), api('/api/ig/ideas')]);
-        const jobs = jobsRes.items || [];
+        const jobs = (jobsRes.items || []).filter(j => j.status !== 'TT_ONLY');
         const ideas = ideasRes.items || [];
         const errCount = jobs.filter(j => j.status === 'PUBLISH_FAILED' || j.status === 'FAILED').length;
         const topCard = \`
@@ -1412,7 +1704,7 @@ export function renderAdminHTML() {
                     </div>
                     <span class="subtitle">\${j.updated_myt || j.created_myt || ''} MYT</span>
                   </div>
-                  <div class="subtitle" style="margin-top:4px">Theme: \${j.theme_style || '-'}\${j.buffer_post_id ? ' • Buffer: ' + j.buffer_post_id : ''}\${metricsLine}</div>
+                  <div class="subtitle" style="margin-top:4px">Theme: \${j.theme_style || '-'}\${j.scheduled_for ? ' • <b>Upload Schedule: ' + j.scheduled_for + '</b>' : ''}\${j.buffer_post_id ? ' • Buffer: ' + j.buffer_post_id : ''}\${metricsLine}</div>
                   \${errLine}
                 </div>
               \`;
@@ -1462,10 +1754,39 @@ export function renderAdminHTML() {
       finally { setLoading(false); }
     }
 
+    async function loadChainAsiaReels() {
+      const el = document.getElementById('tab-chainasia_reels');
+      if (!el) return;
+      const res = await api('/api/chainasia-reels/jobs');
+      const items = res.items || [];
+      const readyList = items.filter(j => j.status === 'READY');
+      const slots = ['09:45', '15:30', '21:15'];
+      const nowMYT = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+      const postedToday = items.filter(j => ['PUBLISHED', 'SCHEDULED'].includes(j.status) && String(j.updated_myt || '').startsWith(nowMYT)).length;
+      const readyCount = readyList.length;
+      const pubCount = items.filter(j => j.status === 'PUBLISHED').length;
+      const schCount = items.filter(j => j.status === 'SCHEDULED').length;
+      const failCount = items.filter(j => j.status === 'PUBLISH_FAILED').length;
+
+      const listHtml = items.length === 0
+        ? '<div class="subtitle">No ChainAsia IG Reels jobs yet.</div>'
+        : items.map(j => {
+            const badge = '<span class="badge badge-' + (j.status === 'PUBLISHED' ? 'SENT' : (j.status === 'PUBLISH_FAILED' ? 'ERROR' : 'SCHEDULED')) + '">' + j.status + '</span>';
+            const readyIdx = j.status === 'READY' ? readyList.slice().reverse().findIndex(x => x.id === j.id) : -1;
+            const schedLabel = readyIdx >= 0 ? ' • <b>Next Slot: ' + calcNextSlotLabel(slots, readyIdx, postedToday) + '</b>' : '';
+            const errHtml = j.error_message ? '<div style="color:var(--danger);font-size:0.78rem;margin-top:4px">' + String(j.error_message).replace(/</g, '&lt;') + '</div>' : '';
+            return '<div class="card" style="background:var(--surface-2);margin-bottom:8px"><div class="row-between"><div><span class="badge badge-ig_chainasia">' + String(j.category || '-').replace(/</g, '&lt;') + '</span> <b>' + String(j.header_sub || '').replace(/</g, '&lt;') + '</b> ' + badge + '<div class="subtitle">#' + j.id + ' • ' + String(j.header_top || '').replace(/</g, '&lt;') + ' • Created: ' + (j.created_myt || '-') + ' MYT' + schedLabel + (j.ig_post_id ? ' • Buffer: ' + j.ig_post_id : '') + '</div></div><div class="actions">' + (j.video_url ? '<a href="' + j.video_url + '" target="_blank"><button class="secondary">Watch</button></a>' : '') + '</div></div>' + errHtml + '<div style="font-size:0.82rem;margin-top:6px;white-space:pre-wrap;color:var(--muted)">' + String(j.caption_text || '').replace(/</g, '&lt;') + '</div></div>';
+          }).join('');
+
+      el.innerHTML =
+        '<div class="card"><div class="row-between"><div><b>ChainAsia IG Reels Queue (@chainasiaconnect.co.id)</b><div class="subtitle">3x/day (09:45, 15:30, 21:15 MYT) • Total: ' + items.length + ' • READY: <b>' + readyCount + '</b> • SCHEDULED: <b>' + schCount + '</b> • PUBLISHED: <b>' + pubCount + '</b> • FAILED: <b>' + failCount + '</b></div></div><button class="secondary" onclick="loadChainAsiaReels()">Refresh</button></div></div>' +
+        '<div class="card">' + listHtml + '</div>';
+    }
+
     async function loadChainAsia() {
       try {
         const [jobsRes, ideasRes] = await Promise.all([api('/api/chainasia/jobs'), api('/api/chainasia/ideas')]);
-        const jobs = jobsRes.items || [];
+        const jobs = (jobsRes.items || []).filter(j => j.status !== 'TT_ONLY');
         const ideas = ideasRes.items || [];
         const errCount = jobs.filter(j => j.status === 'PUBLISH_FAILED' || j.status === 'FAILED').length;
         const topCard = \`
@@ -1493,7 +1814,7 @@ export function renderAdminHTML() {
                     </div>
                     <span class="subtitle">\${j.updated_myt || j.created_myt || ''} MYT</span>
                   </div>
-                  <div class="subtitle" style="margin-top:4px">Theme: \${j.theme_style || '-'}\${j.buffer_post_id ? ' • Buffer: ' + j.buffer_post_id : ''}</div>
+                  <div class="subtitle" style="margin-top:4px">Theme: \${j.theme_style || '-'}\${j.scheduled_for ? ' • <b>Upload Schedule: ' + j.scheduled_for + '</b>' : ''}\${j.buffer_post_id ? ' • Buffer: ' + j.buffer_post_id : ''}</div>
                   \${errLine}
                 </div>
               \`;

@@ -15,13 +15,24 @@ import { getRealtimeSEOContext } from './seoRealtime.js';
 import { generateAutoVideo, listStyles } from './video/index.js';
 import { initVideoDB, videoDb } from './video/videoDb.js';
 import { initFbReelsDB, fbReelsDb } from './fb_reels/fbReelsDb.js';
+import { initIgReelsDB, igReelsDb } from './ig_reels/igReelsDb.js';
+import { initTtQuotesDB, ttQuotesDb } from './tiktok_quotes/ttQuotesDb.js';
 import { generateOrganicVideoIdeas } from './video/ideaEngine.js';
 import { initInstagramDB, igDb } from './instagram/igDb.js';
+import {
+  getZernioConnectedRoles,
+  getTopFbMainInsights,
+  getZernioAccountSignals,
+  getAllZernioDashboardCards,
+  getAllAccountConnectionInfo,
+  saveAccountCustomInfo,
+} from './instagram/igAnalytics.js';
 import { generateInstagramIdeas } from './instagram/igIdeaEngine.js';
 import { generateInstagramPost, publishInstagramJob } from './instagram/index.js';
 import { generateNewsCarouselPost } from './instagram/igNewsCarousel.js';
 import { generateFacebookCardImage } from './fbImageGenerator.js';
 import { initChainAsiaDB, caDb } from './chainasia/caDb.js';
+import { initCaReelsDB, caReelsDb } from './chainasia_reels/caReelsDb.js';
 import {
   generateChainAsiaPost,
   generateChainAsiaResearchNews,
@@ -46,8 +57,11 @@ loadEnvFile();
 initDB();
 initVideoDB();
 initFbReelsDB();
+initIgReelsDB();
+initTtQuotesDB();
 initInstagramDB();
 initChainAsiaDB();
+initCaReelsDB();
 
 const PORT = Number(process.env.PORT || 3060);
 const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || 'https://marketing-mij.chainasiaconnect.co.id').replace(/\/$/, '');
@@ -458,10 +472,19 @@ async function runDailyGenerate() {
             GEMINI_API_KEY
           );
           if (mainPlans[0]) {
+            const threadsSig = await getZernioAccountSignals({
+              apiKey: process.env.ZERNIO_SOCIAL_API_KEY || '',
+              accountId: process.env.ZERNIO_THREADS_MAIN_ACCOUNT_ID || '',
+              label: 'threads_main',
+              limit: 3,
+            }).catch((e) => {
+              console.warn('[threads_main] Zernio fetch error:', e?.message || e);
+              return { topPosts: [] };
+            });
             const pIns = db
               .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
               .run(myt.dateStr, 'main', mainPlans[0].title, mainPlans[0].theme, mainPlans[0].seoKeywords || '', 'RUJUKAN', 'PLANNED');
-            const { posts, topicTag } = await generateMainAuthorityDraft(mainPlans[0], GEMINI_API_KEY);
+            const { posts, topicTag } = await generateMainAuthorityDraft({ ...mainPlans[0], winningRefs: threadsSig.topPosts }, GEMINI_API_KEY);
             const check = validatePostContent({
               accountRole: 'main',
               channelId: CHANNELS.main.channelId,
@@ -586,10 +609,11 @@ async function runDailyGenerate() {
           GEMINI_API_KEY
         );
         if (fbPlans[0]) {
+          const winningFbRefs = await getTopFbMainInsights(db, 3).catch(() => []);
           const pIns = db
             .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
             .run(myt.dateStr, 'fb_main', fbPlans[0].title, fbPlans[0].theme, fbPlans[0].seoKeywords || '', 'RUJUKAN', 'PLANNED');
-          const { posts } = await generateFacebookPageDraft(fbPlans[0], GEMINI_API_KEY);
+          const { posts } = await generateFacebookPageDraft({ ...fbPlans[0], winningFbRefs }, GEMINI_API_KEY);
           let fbMediaUrl = '';
           try {
             const imgRes = await generateFacebookCardImage({
@@ -620,12 +644,38 @@ async function runDailyGenerate() {
     }
   }
 
-  // 5. X / Twitter Utama (@mijdigital_my): Selasa & Jumat (2x/minggu warm-up, bisa Project+Foto atau Authority)
+  // 5. X / Twitter (@ilhampradani_): Setiap hari, jumlah (1-3/hari) & jam tayang adaptif Zernio + AI
   if (CHANNELS.x_main.enabled && CHANNELS.x_main.allowedDaysMYT.includes(myt.dayOfWeek)) {
-    const hasPendingX = db
-      .prepare("SELECT id FROM queue WHERE account_role = 'x_main' AND status IN ('DRAFT', 'APPROVED', 'SCHEDULED') LIMIT 1")
-      .get();
-    if (!hasPendingX) {
+    const todayStartUTC = new Date(Date.parse(`${myt.dateStr}T00:00:00+08:00`)).toISOString();
+    const xMainTodayCount = db
+      .prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = 'x_main' AND created_at >= ? AND status IN ('DRAFT', 'APPROVED', 'SCHEDULED', 'PUBLISHED')")
+      .get(todayStartUTC).c;
+
+    const xMainSig = await getZernioAccountSignals({
+      apiKey: process.env.ZERNIO_X_MAIN_API_KEY || '',
+      accountId: process.env.ZERNIO_X_MAIN_ACCOUNT_ID || '',
+      label: 'x_main',
+      limit: 3,
+      minPublishedAt: '2026-12-19T14:35:00.000Z',
+    }).catch((e) => {
+      console.warn('[x_main] Zernio fetch error:', e?.message || e);
+      return { topPosts: [], bestHoursMYT: [] };
+    });
+
+    const topScore = xMainSig.bestHoursMYT?.[0]?.avgScore || 0;
+    const xMainTargetToday = topScore >= 100 ? 3 : (topScore >= 25 ? 2 : (Math.random() < 0.5 ? 2 : 1));
+    const pickXMainScheduleISO = (slotIdx) => {
+      const bestHours = (xMainSig.bestHoursMYT || []).map((h) => Number(h.hour)).filter((h) => h >= 8 && h <= 21);
+      if (bestHours.length > 0 && Math.random() < 0.75) {
+        const chosenHour = bestHours[slotIdx % bestHours.length];
+        const min = Math.floor(Math.random() * 45) + 5;
+        const cand = new Date(Date.parse(`${myt.dateStr}T${String(chosenHour).padStart(2, '0')}:${String(min).padStart(2, '0')}:00+08:00`));
+        if (cand.getTime() > now.getTime() + 2 * 60 * 1000) return cand.toISOString();
+      }
+      return computeAutoSlotISO(myt.dateStr, slotIdx, now, 'x_main');
+    };
+
+    for (let xSlot = xMainTodayCount; xSlot < xMainTargetToday; xSlot++) {
       const xProj = db
         .prepare(`
           SELECT p.* FROM projects p
@@ -647,47 +697,47 @@ async function runDailyGenerate() {
           mediaUrl: xProj.image_url || '',
         });
         if (check.ok) {
-          const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'x_main');
+          const scheduledFor = pickXMainScheduleISO(xSlot);
           db.prepare(
             'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
           ).run('x_main', CHANNELS.x_main.channelId, 'project', xProj.id, JSON.stringify(posts), '', xProj.image_url || '', 'APPROVED', scheduledFor);
           created++;
+          continue;
         }
-      } else {
-        const recentX = db
-          .prepare("SELECT planned_title FROM daily_plans WHERE account_role IN ('x_main', 'main', 'fb_main') ORDER BY id DESC LIMIT 20")
-          .all()
-          .map((r) => r.planned_title);
-        const seoX = await getRealtimeSEOContext('corporate').catch(() => ({ keywords: [], trendsMY: [] }));
-        const xPlans = await planDailyThemes(
-          {
-            recentTitles: recentX,
-            seoContext: seoX,
-            count: 1,
-            fallbackTopics: [{ id: null, title: 'Custom Web Engineering vs Bloated Templates', angle: 'Speed and security matter for growing businesses.' }],
-            focusArea: 'design',
-          },
-          GEMINI_API_KEY
-        );
-        if (xPlans[0]) {
-          const pIns = db
-            .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            .run(myt.dateStr, 'x_main', xPlans[0].title, xPlans[0].theme, xPlans[0].seoKeywords || '', 'NONE', 'PLANNED');
-          const { posts } = await generateTwitterAuthorityDraft(xPlans[0], GEMINI_API_KEY);
-          const check = validatePostContent({
-            accountRole: 'x_main',
-            channelId: CHANNELS.x_main.channelId,
-            posts,
-            mediaUrl: '',
-          });
-          if (check.ok) {
-            const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'x_main');
-            const qIns = db.prepare(
-              'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            ).run('x_main', CHANNELS.x_main.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), '', '', 'APPROVED', scheduledFor);
-            db.prepare("UPDATE daily_plans SET status = 'QUEUED', queue_id = ? WHERE id = ?").run(Number(qIns.lastInsertRowid), Number(pIns.lastInsertRowid));
-            created++;
-          }
+      }
+      const recentX = db
+        .prepare("SELECT planned_title FROM daily_plans WHERE account_role IN ('x_main', 'main', 'fb_main') ORDER BY id DESC LIMIT 20")
+        .all()
+        .map((r) => r.planned_title);
+      const seoX = await getRealtimeSEOContext('corporate').catch(() => ({ keywords: [], trendsMY: [] }));
+      const xPlans = await planDailyThemes(
+        {
+          recentTitles: recentX,
+          seoContext: seoX,
+          count: 1,
+          fallbackTopics: [{ id: null, title: 'Custom Web Engineering vs Bloated Templates', angle: 'Speed and security matter for growing businesses.' }],
+          focusArea: 'design',
+        },
+        GEMINI_API_KEY
+      );
+      if (xPlans[0]) {
+        const pIns = db
+          .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .run(myt.dateStr, 'x_main', xPlans[0].title, xPlans[0].theme, xPlans[0].seoKeywords || '', 'NONE', 'PLANNED');
+        const { posts } = await generateTwitterAuthorityDraft({ ...xPlans[0], winningRefs: xMainSig.topPosts }, GEMINI_API_KEY);
+        const check = validatePostContent({
+          accountRole: 'x_main',
+          channelId: CHANNELS.x_main.channelId,
+          posts,
+          mediaUrl: '',
+        });
+        if (check.ok) {
+          const scheduledFor = pickXMainScheduleISO(xSlot);
+          const qIns = db.prepare(
+            'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          ).run('x_main', CHANNELS.x_main.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), '', '', 'APPROVED', scheduledFor);
+          db.prepare("UPDATE daily_plans SET status = 'QUEUED', queue_id = ? WHERE id = ?").run(Number(qIns.lastInsertRowid), Number(pIns.lastInsertRowid));
+          created++;
         }
       }
     }
@@ -715,12 +765,21 @@ async function runDailyGenerate() {
         GEMINI_API_KEY
       );
       if (xsPlans[0]) {
+        const xsSig = await getZernioAccountSignals({
+          apiKey: process.env.ZERNIO_SOCIAL_API_KEY || '',
+          accountId: process.env.ZERNIO_X_SYSTEM_ACCOUNT_ID || '',
+          label: 'x_system',
+          limit: 3,
+        }).catch((e) => {
+          console.warn('[x_system] Zernio fetch error:', e?.message || e);
+          return { topPosts: [] };
+        });
         const xsCount = db.prepare("SELECT COUNT(*) AS c FROM daily_plans WHERE account_role = 'x_system'").get().c;
         const modCta = xsCount % 2 === 0 ? 'DISKUSI' : 'RUJUKAN';
         const pIns = db
           .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
           .run(myt.dateStr, 'x_system', xsPlans[0].title, xsPlans[0].theme, xsPlans[0].seoKeywords || '', modCta, 'PLANNED');
-        const { posts } = await generateXSystemBriefDraft(xsPlans[0], GEMINI_API_KEY, modCta);
+        const { posts } = await generateXSystemBriefDraft({ ...xsPlans[0], winningRefs: xsSig.topPosts }, GEMINI_API_KEY, modCta);
         const check = validatePostContent({
           accountRole: 'x_system',
           channelId: CHANNELS.x_system.channelId,
@@ -979,6 +1038,21 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, { ok: true, service: 'marketing-mij-utm', mytNow: getMYTParts().isoMYT });
     }
 
+    if (pathname.startsWith('/generated-image/') && req.method === 'GET') {
+      const rel = decodeURIComponent(pathname.slice('/generated-image/'.length)).replace(/\\/g, '/');
+      const resolved = path.resolve(MEDIA_DIR, rel);
+      if (!resolved.startsWith(path.resolve(MEDIA_DIR) + path.sep) || !fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
+        res.writeHead(404);
+        return res.end('Not Found');
+      }
+      const ext = path.extname(resolved).slice(1).toLowerCase();
+      res.writeHead(200, {
+        'Content-Type': MIME_MAP[ext] || 'image/jpeg',
+        'Cache-Control': 'public, max-age=86400',
+      });
+      return fs.createReadStream(resolved).pipe(res);
+    }
+
     if (pathname.startsWith('/media/') && (req.method === 'GET' || req.method === 'HEAD')) {
       const key = path.basename(pathname.slice('/media/'.length));
       const filePath = path.join(MEDIA_DIR, key);
@@ -1128,7 +1202,86 @@ const server = http.createServer(async (req, res) => {
           "SELECT *, datetime(created_at, '+8 hours') AS created_myt, datetime(updated_at, '+8 hours') AS updated_myt FROM video_jobs ORDER BY id DESC LIMIT 50"
         )
         .all();
+      const gbpTok = process.env.BUFFER_GBP_TOKEN || '';
+      if (gbpTok) {
+        await Promise.all(
+          items
+            .filter((j) => j.status === 'SCHEDULED' && j.youtube_post_id)
+            .slice(0, 10)
+            .map(async (j) => {
+              const cKey = `buffer_due:${j.youtube_post_id}`;
+              try {
+                const cached = db.prepare('SELECT value FROM kv_state WHERE key = ?').get(cKey);
+                if (cached?.value) {
+                  j.scheduled_for = cached.value;
+                  return;
+                }
+                const r = await fetch(process.env.BUFFER_API_URL || 'https://api.buffer.com', {
+                  method: 'POST',
+                  headers: { Authorization: `Bearer ${gbpTok}`, 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ query: `query { post(input: { id: "${j.youtube_post_id}" }) { dueAt } }` }),
+                  signal: AbortSignal.timeout(4000),
+                });
+                const d = r.ok ? await r.json() : null;
+                const dueAt = d?.data?.post?.dueAt;
+                if (dueAt) {
+                  const myt = getMYTParts(new Date(dueAt));
+                  const label = `${myt.isoMYT} (Buffer)`;
+                  j.scheduled_for = label;
+                  db.prepare('INSERT OR REPLACE INTO kv_state (key, value) VALUES (?, ?)').run(cKey, label);
+                }
+              } catch {}
+            })
+        );
+      }
       return sendJson(res, { items });
+    }
+
+    if (pathname === '/api/video/generated-images' && req.method === 'GET') {
+      const results = [];
+      const addFile = (fullPath, jobId, kind) => {
+        try {
+          const st = fs.statSync(fullPath);
+          if (!st.isFile()) return;
+          const name = path.basename(fullPath);
+          if (!/\.(jpg|jpeg|png)$/i.test(name) || /\.(raw|169|tmp)\./i.test(name)) return;
+          const relPath = path.relative(MEDIA_DIR, fullPath).replace(/\\/g, '/');
+          const d = new Date(st.mtimeMs + 8 * 3600 * 1000);
+          const dateMYT = d.toISOString().replace('T', ' ').slice(0, 19);
+          results.push({
+            filename: name,
+            relPath,
+            dateMYT,
+            mtimeMs: st.mtimeMs,
+            sizeKB: Math.round(st.size / 1024),
+            jobId,
+            kind,
+            url: '/generated-image/' + relPath.split('/').map(encodeURIComponent).join('/'),
+          });
+        } catch {}
+      };
+
+      for (const [sub, kind] of [['_long_jobs', 'Long Video'], ['_jobs', 'Shorts']]) {
+        const baseDir = path.join(MEDIA_DIR, sub);
+        if (!fs.existsSync(baseDir)) continue;
+        for (const jobId of fs.readdirSync(baseDir)) {
+          const imgDir = path.join(baseDir, jobId, 'images');
+          if (!fs.existsSync(imgDir)) continue;
+          for (const f of fs.readdirSync(imgDir)) {
+            addFile(path.join(imgDir, f), jobId, kind);
+          }
+        }
+      }
+      if (fs.existsSync(MEDIA_DIR)) {
+        for (const f of fs.readdirSync(MEDIA_DIR)) {
+          if (/^(_test_|long-.*_thumb)/i.test(f)) {
+            addFile(path.join(MEDIA_DIR, f), '-', 'Thumbnail/Test');
+          }
+        }
+      }
+
+      results.sort((a, b) => b.mtimeMs - a.mtimeMs);
+      return sendJson(res, { items: results.slice(0, 150) });
     }
 
     if (pathname === '/api/video/generate' && req.method === 'POST') {
@@ -1243,6 +1396,13 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, { items });
     }
 
+    if (pathname === '/api/chainasia-reels/jobs' && req.method === 'GET') {
+      const items = caReelsDb
+        .prepare("SELECT *, datetime(created_at, '+8 hours') AS created_myt, datetime(updated_at, '+8 hours') AS updated_myt FROM ca_reels_jobs ORDER BY id DESC LIMIT 50")
+        .all();
+      return sendJson(res, { items });
+    }
+
     if (pathname === '/api/chainasia/ideas' && req.method === 'GET') {
       const items = caDb
         .prepare("SELECT *, datetime(created_at, '+8 hours') AS created_myt FROM ca_ideas ORDER BY id DESC LIMIT 50")
@@ -1299,6 +1459,9 @@ const server = http.createServer(async (req, res) => {
         } else if (role === 'tt_main') {
           pub = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE tiktok_status = 'PUBLISHED' AND substr(datetime(created_at, '+8 hours'), 1, 10) = ?").get(myt.dateStr).c;
           appr = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE tiktok_status IN ('PENDING', 'SCHEDULED')").get().c;
+        } else if (role === 'tt_mijsystem' || role === 'tt_mijdigital_web') {
+          pub = ttQuotesDb.prepare("SELECT COUNT(*) AS c FROM tt_quotes_jobs WHERE target_role = ? AND status IN ('PUBLISHED', 'SCHEDULED') AND substr(datetime(updated_at, '+8 hours'), 1, 10) = ?").get(role, myt.dateStr).c;
+          appr = ttQuotesDb.prepare("SELECT COUNT(*) AS c FROM tt_quotes_jobs WHERE target_role = ? AND status = 'READY'").get(role).c;
         } else if (role === 'ig_main') {
           pub = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_main' AND status = 'PUBLISHED' AND substr(datetime(created_at, '+8 hours'), 1, 10) = ?").get(myt.dateStr).c;
           appr = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_main' AND status = 'SCHEDULED'").get().c;
@@ -1320,7 +1483,7 @@ const server = http.createServer(async (req, res) => {
           main: 'Main Threads • Projects & Brand Authority (Mon/Wed/Fri)',
           second: 'Threads #2 • Business & Operations (2x/day)',
           design: 'Threads #3 • Website Design & UI/UX (2x/day)',
-          x_main: 'Main X • Safe Warm-Up + Photo (Tue/Fri)',
+          x_main: 'Personal Founder X • AI-Adaptive (1-3/day)',
           x_system: 'X #2 • Business Systems Brief (Mon/Thu)',
           fb_main: 'Main FB Page • Feed Post + Photo (2x/day)',
           fb_reels: 'FB Reels • Faceless Viral Facts (8x/day, 95m–2h gap)',
@@ -1330,7 +1493,7 @@ const server = http.createServer(async (req, res) => {
         };
         return {
           role,
-          handle: role === 'fb_main' ? 'MIJ Digital (FB Post)' : cfg.handle,
+          handle: role === 'fb_main' ? 'MIJ Digital (FB Post)' : (role === 'ig_main' ? '@mijdigital2026 (IG Photo/Carousel)' : cfg.handle),
           maxPerDay: cfg.maxPerDay,
           publishedToday: pub,
           draftCount: draft,
@@ -1352,6 +1515,18 @@ const server = http.createServer(async (req, res) => {
         approvedCount: fbReelsReady,
         enabled: true,
         description: 'FB Reels • Faceless Viral Facts (8x/day, jeda 95m–2h)',
+      });
+      const igReelsPubToday = igReelsDb.prepare("SELECT COUNT(*) AS c FROM ig_reels_jobs WHERE status IN ('PUBLISHED','SCHEDULED') AND substr(datetime(updated_at, '+8 hours'), 1, 10) = ?").get(myt.dateStr).c;
+      const igReelsReady = igReelsDb.prepare("SELECT COUNT(*) AS c FROM ig_reels_jobs WHERE status = 'READY'").get().c;
+      accounts.push({
+        role: 'ig_reels',
+        handle: '@mijdigital2026 (IG Reels)',
+        maxPerDay: 3,
+        publishedToday: igReelsPubToday,
+        draftCount: 0,
+        approvedCount: igReelsReady,
+        enabled: true,
+        description: 'Instagram Reels • B2B Aesthetic Video (3x/day, jeda 210m)',
       });
       return sendJson(res, { mytNow: myt.isoMYT, accounts });
     }
@@ -1659,6 +1834,10 @@ const server = http.createServer(async (req, res) => {
           pub = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE tiktok_status = 'PUBLISHED'").get().c;
           app = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE tiktok_status IN ('PENDING', 'SCHEDULED')").get().c;
           fail = videoDb.prepare("SELECT COUNT(*) AS c FROM video_jobs WHERE tiktok_status = 'PUBLISH_FAILED'").get().c;
+        } else if (role === 'tt_mijsystem' || role === 'tt_mijdigital_web') {
+          pub = ttQuotesDb.prepare("SELECT COUNT(*) AS c FROM tt_quotes_jobs WHERE target_role = ? AND status = 'PUBLISHED'").get(role).c;
+          app = ttQuotesDb.prepare("SELECT COUNT(*) AS c FROM tt_quotes_jobs WHERE target_role = ? AND status IN ('READY', 'SCHEDULED')").get(role).c;
+          fail = ttQuotesDb.prepare("SELECT COUNT(*) AS c FROM tt_quotes_jobs WHERE target_role = ? AND status IN ('PUBLISH_FAILED', 'FAILED')").get(role).c;
         } else if (role === 'ig_main') {
           pub = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_main' AND status = 'PUBLISHED'").get().c;
           app = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_main' AND status = 'SCHEDULED'").get().c;
@@ -1670,7 +1849,8 @@ const server = http.createServer(async (req, res) => {
           const caApp = caDb.prepare("SELECT COUNT(*) AS c FROM ca_jobs WHERE status = 'SCHEDULED'").get().c;
           const igFail = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_chainasia' AND status IN ('PUBLISH_FAILED', 'FAILED')").get().c;
           const caFail = caDb.prepare("SELECT COUNT(*) AS c FROM ca_jobs WHERE status IN ('PUBLISH_FAILED', 'FAILED')").get().c;
-          pub = igPub + caPub;
+          // ig_jobs sudah tersinkron dari Zernio (jumlah post asli IG); pakai igPub jika > 0 agar tidak dobel dengan ca_jobs
+          pub = igPub > 0 ? igPub : caPub;
           app = igApp + caApp;
           fail = igFail + caFail;
         } else {
@@ -1681,7 +1861,7 @@ const server = http.createServer(async (req, res) => {
         const buf = bufMap.get(cfg.channelId);
         return {
           role,
-          handle: role === 'fb_main' ? 'MIJ Digital (FB Post)' : cfg.handle,
+          handle: role === 'fb_main' ? 'MIJ Digital (FB Post)' : (role === 'ig_main' ? '@mijdigital2026 (IG Photo/Carousel)' : cfg.handle),
           published: pub,
           scheduled: app,
           failed: fail,
@@ -1700,6 +1880,19 @@ const server = http.createServer(async (req, res) => {
         scheduled: fbReelsSch,
         failed: fbReelsFail,
         isDisconnected: fbBuf ? Boolean(fbBuf.isDisconnected) : null,
+      });
+
+      const igReelsPub = igReelsDb.prepare("SELECT COUNT(*) AS c FROM ig_reels_jobs WHERE status = 'PUBLISHED'").get().c;
+      const igReelsSch = igReelsDb.prepare("SELECT COUNT(*) AS c FROM ig_reels_jobs WHERE status IN ('READY', 'SCHEDULED')").get().c;
+      const igReelsFail = igReelsDb.prepare("SELECT COUNT(*) AS c FROM ig_reels_jobs WHERE status = 'PUBLISH_FAILED'").get().c;
+      const igBuf = bufMap.get(CHANNELS.ig_main.channelId);
+      perAccount.push({
+        role: 'ig_reels',
+        handle: '@mijdigital2026 (IG Reels)',
+        published: igReelsPub,
+        scheduled: igReelsSch,
+        failed: igReelsFail,
+        isDisconnected: igBuf ? Boolean(igBuf.isDisconnected) : null,
       });
 
       const rows = db
@@ -1743,6 +1936,35 @@ const server = http.createServer(async (req, res) => {
         else if (fr.status === 'SCHEDULED') byDayMap[myt.dateStr].scheduled++;
       }
       const fbPostVsReels = Object.values(fbSplitMap).sort((a, b) => a.date.localeCompare(b.date));
+
+      const igMainPostRows = igDb
+        .prepare("SELECT status, created_at AS ts FROM ig_jobs WHERE account_role = 'ig_main' AND created_at >= ?")
+        .all(monthStartUTC);
+      const igReelsRows = igReelsDb
+        .prepare("SELECT status, updated_at AS ts FROM ig_reels_jobs WHERE updated_at >= ?")
+        .all(monthStartUTC);
+      const igSplitMap = {};
+      for (const ip of igMainPostRows) {
+        const d = new Date(ip.ts.endsWith('Z') || ip.ts.includes('+') ? ip.ts : ip.ts + 'Z');
+        if (Number.isNaN(d.getTime())) continue;
+        const myt = getMYTParts(d);
+        if (!myt.dateStr.startsWith(month)) continue;
+        if (!igSplitMap[myt.dateStr]) igSplitMap[myt.dateStr] = { date: myt.dateStr, postCount: 0, reelsCount: 0 };
+        if (['PUBLISHED', 'SCHEDULED'].includes(ip.status)) igSplitMap[myt.dateStr].postCount++;
+      }
+      for (const irr of igReelsRows) {
+        const d = new Date(irr.ts.endsWith('Z') || irr.ts.includes('+') ? irr.ts : irr.ts + 'Z');
+        if (Number.isNaN(d.getTime())) continue;
+        const myt = getMYTParts(d);
+        if (!myt.dateStr.startsWith(month)) continue;
+        if (!igSplitMap[myt.dateStr]) igSplitMap[myt.dateStr] = { date: myt.dateStr, postCount: 0, reelsCount: 0 };
+        if (['PUBLISHED', 'SCHEDULED'].includes(irr.status)) igSplitMap[myt.dateStr].reelsCount++;
+        if (!byDayMap[myt.dateStr]) byDayMap[myt.dateStr] = { date: myt.dateStr, published: 0, scheduled: 0, failed: 0 };
+        if (irr.status === 'PUBLISHED') byDayMap[myt.dateStr].published++;
+        else if (irr.status === 'PUBLISH_FAILED') byDayMap[myt.dateStr].failed++;
+        else if (irr.status === 'SCHEDULED') byDayMap[myt.dateStr].scheduled++;
+      }
+      const igPostVsReels = Object.values(igSplitMap).sort((a, b) => a.date.localeCompare(b.date));
       for (const r of rows) {
         const d = new Date(r.ts.endsWith('Z') || r.ts.includes('+') ? r.ts : r.ts + 'Z');
         if (Number.isNaN(d.getTime())) continue;
@@ -1806,13 +2028,62 @@ const server = http.createServer(async (req, res) => {
 
       const totalProj = db.prepare('SELECT COUNT(*) AS c FROM projects').get().c;
       const pushedProj = db.prepare('SELECT COUNT(*) AS c FROM projects WHERE is_pushed = 1').get().c;
+      const syncedSeoCount = db.prepare("SELECT COUNT(*) AS c FROM media_contents WHERE category = 'seo_article'").get().c;
+
+      let seoArticlesList = [];
+      try {
+        const rawArt = fs.readFileSync('/root/web-mij/articles.json', 'utf8');
+        const parsedArt = JSON.parse(rawArt);
+        if (Array.isArray(parsedArt)) {
+          seoArticlesList = parsedArt.filter((a) => !a.hidden && a.slug).map((a) => ({
+            title: a.title,
+            slug: a.slug,
+            category: a.category || 'SEO',
+            primary_keyword: a.primary_keyword || '',
+            published_at: a.published_at || '',
+            read_time: a.read_time || '',
+            audited_by_groq: !!a.audited_by_groq,
+            audit_score: a.audit_score || null,
+            url: `https://mijdigital.my/articles/${a.slug}`,
+          }));
+        }
+      } catch {}
+
+      let seoSchedule = {};
+      try {
+        seoSchedule = JSON.parse(fs.readFileSync('/root/marketing-mij/data/seo_schedule_state.json', 'utf8'));
+      } catch {}
+
+      const forceRefresh = url.searchParams.get('refresh') === '1';
+      const [zernioCards, accountConnections] = await Promise.all([
+        getAllZernioDashboardCards({ force: true }).catch((e) => {
+          console.warn('[analytics] Gagal load zernioCards:', e?.message || e);
+          return [];
+        }),
+        getAllAccountConnectionInfo({ force: true }).catch((e) => {
+          console.warn('[analytics] Gagal load accountConnections:', e?.message || e);
+          return {};
+        }),
+      ]);
 
       return sendJson(res, {
         month,
         perAccount,
         byDay,
         fbPostVsReels,
+        igPostVsReels,
         igAnalytics: { summary: igSummary, topPosts: igTopPosts },
+        zernioCards,
+        accountConnections,
+        zernioConnectedRoles: getZernioConnectedRoles(),
+        seoArticles: {
+          total: seoArticlesList.length,
+          syncedToContent: syncedSeoCount,
+          lastPublishedDate: seoSchedule.last_published_date || '-',
+          lastPublishedAtMyt: seoSchedule.last_published_at_myt || '-',
+          nextOptimalHourMyt: Number.isInteger(seoSchedule.next_optimal_hour_myt) ? seoSchedule.next_optimal_hour_myt : 10,
+          items: seoArticlesList.slice(0, 8),
+        },
         totals: {
           published: perAccount.reduce((s, a) => s + a.published, 0),
           scheduled: perAccount.reduce((s, a) => s + a.scheduled, 0),
@@ -1821,6 +2092,14 @@ const server = http.createServer(async (req, res) => {
           pushedProjects: pushedProj,
         },
       });
+    }
+
+    if (pathname === '/api/account-info' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const role = String(body?.role || '').trim();
+      if (!role) return sendJson(res, { ok: false, error: 'Role wajib diisi' }, 400);
+      const saved = saveAccountCustomInfo(role, body);
+      return sendJson(res, { ok: true, role, customInfo: saved });
     }
 
     if (pathname === '/api/calendar' && req.method === 'GET') {

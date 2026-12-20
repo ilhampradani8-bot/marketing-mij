@@ -1448,6 +1448,7 @@ export function renderAdminHTML() {
 
       const accountsRegistryCard = '<div class="card"><b>Active Buffer & Zernio Accounts Registry (Email & ID)</b><div class="subtitle" style="margin-bottom:10px">Realtime overview of all Buffer emails, Zernio accounts, and API token status</div><div class="grid-2"><div class="card" style="background:var(--surface-2);margin:0"><b style="font-size:0.84rem">Buffer Accounts (' + bufArr.length + ' emails)</b><div style="margin-top:8px">' + bufChartHtml + '</div></div><div class="card" style="background:var(--surface-2);margin:0"><b style="font-size:0.84rem">Zernio Accounts (' + zerArr.length + ' API keys)</b><div style="margin-top:8px">' + zerChartHtml + '</div></div></div></div>';
 
+      const escSeo = (v) => String(v || '-').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
       const seo = an.seoArticles || { total: 0, syncedToContent: 0, lastPublishedDate: '-', nextOptimalHourMyt: 10, items: [] };
       const seoItemsHtml = (seo.items || []).length === 0
         ? '<div class="subtitle">No SEO articles published yet.</div>'
@@ -1459,10 +1460,10 @@ export function renderAdminHTML() {
             return \`
               <div style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
                 <div style="min-width:220px;flex:1">
-                  <div style="font-size:0.82rem;font-weight:700"><a href="\${esc(it.url)}" target="_blank" style="color:var(--text)">\${esc(it.title)} ↗</a>\${auditBadge}</div>
-                  <div class="subtitle" style="font-size:0.72rem">\${esc(it.category)} • <code>\${esc(it.primary_keyword || '-')}</code> • \${esc(it.read_time || '-')} • \${dt}</div>
+                  <div style="font-size:0.82rem;font-weight:700"><a href="\${escSeo(it.url)}" target="_blank" style="color:var(--text)">\${escSeo(it.title)} ↗</a>\${auditBadge}</div>
+                  <div class="subtitle" style="font-size:0.72rem">\${escSeo(it.category)} • <code>\${escSeo(it.primary_keyword || '-')}</code> • \${escSeo(it.read_time || '-')} • \${dt}</div>
                 </div>
-                <a href="\${esc(it.url)}" target="_blank" class="badge badge-SCHEDULED" style="text-decoration:none">mijdigital.my ↗</a>
+                <a href="\${escSeo(it.url)}" target="_blank" class="badge badge-SCHEDULED" style="text-decoration:none">mijdigital.my ↗</a>
               </div>
             \`;
           }).join('');

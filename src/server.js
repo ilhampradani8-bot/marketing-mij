@@ -3,12 +3,13 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { Readable } from 'node:stream';
 
 import { db, initDB, MEDIA_DIR } from './db.js';
 import { CHANNELS, getMYTParts } from './config.js';
 import { validatePostContent, checkPublishEligibility, computeJitterTimestamp } from './guardrails.js';
-import { publishToBuffer, getBufferPostStatus } from './bufferClient.js';
+import { publishToBuffer, getBufferPostStatus, isBufferBlocked, getBufferBlockedUntil } from './bufferClient.js';
 import { generateMainProjectDraft, generateMainAuthorityDraft, generateInstagramProjectDraft, generateTwitterAuthorityDraft, generateTwitterProjectDraft, generateXSystemBriefDraft, generateFacebookPageDraft, generateGoogleBusinessDraft, generateSecondTopicDraft, generateDesignTopicDraft, planDailyThemes } from './generator.js';
 import { renderAdminHTML } from './ui.js';
 import { getRealtimeSEOContext } from './seoRealtime.js';
@@ -17,6 +18,8 @@ import { initVideoDB, videoDb } from './video/videoDb.js';
 import { initFbReelsDB, fbReelsDb } from './fb_reels/fbReelsDb.js';
 import { initIgReelsDB, igReelsDb } from './ig_reels/igReelsDb.js';
 import { initTtQuotesDB, ttQuotesDb } from './tiktok_quotes/ttQuotesDb.js';
+import { generateChalkboardImage } from './long_video/cfImageClient.js';
+import { xReplyDb, initXReplyDB, getCircuitBreaker, setCircuitBreaker } from './x_reply/xReplyDb.js';
 import { generateOrganicVideoIdeas } from './video/ideaEngine.js';
 import { initInstagramDB, igDb } from './instagram/igDb.js';
 import {
@@ -26,6 +29,7 @@ import {
   getAllZernioDashboardCards,
   getAllAccountConnectionInfo,
   saveAccountCustomInfo,
+  getZernioGscSignals,
 } from './instagram/igAnalytics.js';
 import { generateInstagramIdeas } from './instagram/igIdeaEngine.js';
 import { generateInstagramPost, publishInstagramJob } from './instagram/index.js';
@@ -33,6 +37,31 @@ import { generateNewsCarouselPost } from './instagram/igNewsCarousel.js';
 import { generateFacebookCardImage } from './fbImageGenerator.js';
 import { initChainAsiaDB, caDb } from './chainasia/caDb.js';
 import { initCaReelsDB, caReelsDb } from './chainasia_reels/caReelsDb.js';
+import {
+  CLAUDE_INBOX_DIR,
+  CLAUDE_OUTPUT_DIR,
+  claudeVideoDb,
+  getClaudeVideoConfig,
+  initClaudeVideoDB,
+  saveClaudeVideoConfig,
+} from './claude_video/claudeVideoDb.js';
+import { generateClaudeVideoIdeas } from './claude_video/claudeVideoIdeaEngine.js';
+import {
+  completeClaudeVideoJob,
+  createClaudeVideoJob,
+  downloadMp4ToOutput,
+  ensureDefaultSeedJob,
+  handleClaudeResponse,
+  publishClaudeVideoJob,
+  runOneClaudeVideoAutoCycle,
+  syncCompletedClaudeVideos,
+} from './claude_video/claudeVideoWorker.js';
+import {
+  CLAUDE_SESSION_DIR,
+  hasClaudeBrowserSession,
+  sendJobToClaudeWeb,
+} from './claude_video/claudeWebSender.js';
+import { importClaudeSessionKey } from './claude_video/importClaudeCookie.js';
 import {
   generateChainAsiaPost,
   generateChainAsiaResearchNews,
@@ -62,6 +91,11 @@ initTtQuotesDB();
 initInstagramDB();
 initChainAsiaDB();
 initCaReelsDB();
+initClaudeVideoDB();
+ensureDefaultSeedJob();
+setInterval(() => {
+  syncCompletedClaudeVideos().catch(() => {});
+}, 30000);
 
 const PORT = Number(process.env.PORT || 3060);
 const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || 'https://marketing-mij.chainasiaconnect.co.id').replace(/\/$/, '');
@@ -126,12 +160,41 @@ function getDbFingerprints() {
     .prepare("SELECT COUNT(*) c, COALESCE(MAX(id),0) m, COALESCE(GROUP_CONCAT(status),'') st FROM video_ideas")
     .get();
 
+  const fbRj = fbReelsDb.prepare("SELECT COUNT(*) c, COALESCE(MAX(updated_at),'') u FROM fb_reels_jobs").get();
+  const igRj = igReelsDb.prepare("SELECT COUNT(*) c, COALESCE(MAX(updated_at),'') u FROM ig_reels_jobs").get();
+  const igJ = igDb.prepare("SELECT COUNT(*) c, COALESCE(MAX(updated_at),'') u FROM ig_jobs").get();
+  const caJ = caDb.prepare("SELECT COUNT(*) c, COALESCE(MAX(updated_at),'') u FROM ca_jobs").get();
+  const caRj = caReelsDb.prepare("SELECT COUNT(*) c, COALESCE(MAX(updated_at),'') u FROM ca_reels_jobs").get();
+  const ttQj = ttQuotesDb.prepare("SELECT COUNT(*) c, COALESCE(MAX(updated_at),'') u FROM tt_quotes_jobs").get();
+  let seoMtime = 0;
+  try { seoMtime = fs.statSync('/root/marketing-mij/data/seo_schedule_state.json').mtimeMs; } catch {}
+  let bufGateKey = '';
+  try {
+    const rawGate = JSON.parse(fs.readFileSync('/root/marketing-mij/data/buffer_ratelimit.json', 'utf8'));
+    const nowMs = Date.now();
+    bufGateKey = Object.entries(rawGate)
+      .map(([k, v]) => `${k}:${Number(v?.until || 0) > nowMs ? '1' : '0'}`)
+      .sort()
+      .join(',');
+  } catch {}
+
+  let cfGateKey = '';
+  try {
+    const rawCf = JSON.parse(fs.readFileSync('/root/marketing-mij/data/cf_ratelimit.json', 'utf8'));
+    const nowMs = Date.now();
+    cfGateKey = Object.entries(rawCf)
+      .map(([k, v]) => `${k}:${Number(v?.until || 0) > nowMs ? '1' : '0'}`)
+      .sort()
+      .join(',');
+  } catch {}
+
   return {
     projects: `${proj.c}:${proj.m}:${proj.p}:${proj.pa}`,
     contents: `${cont.c}:${cont.m}:${cont.u}`,
     jadwal: `${que.c}:${que.m}:${que.u}:${que.pub}:${que.fld}`,
     logs: `${logs.c}:${logs.m}`,
     youtube: `${vj.c}:${vj.m}:${vj.u}:${vj.st}|${vi.c}:${vi.m}:${vi.st}`,
+    extra: `${fbRj.c}:${fbRj.u}|${igRj.c}:${igRj.u}|${igJ.c}:${igJ.u}|${caJ.c}:${caJ.u}|${caRj.c}:${caRj.u}|${ttQj.c}:${ttQj.u}|${seoMtime}|${bufGateKey}|${cfGateKey}`,
   };
 }
 
@@ -154,6 +217,10 @@ function broadcastDataChangesIfAny() {
     if (next.youtube !== lastFingerprints.youtube) {
       changed.push('youtube');
       changed.push('tiktok');
+      changed.push('analitik');
+    }
+    if (next.extra !== lastFingerprints.extra) {
+      changed.push('analitik', 'fb_reels', 'instagram', 'chainasia', 'chainasia_reels');
     }
     lastFingerprints = next;
 
@@ -290,6 +357,21 @@ function computeAutoSlotISO(dateStr, slotIndex, now = new Date(), role = 'second
   return computeJitterTimestamp(now);
 }
 
+async function generateSocialVisualUrl({ title = '', theme = '', role = 'social' }) {
+  try {
+    const filename = `social_${role}_${Date.now()}.png`;
+    const outPath = path.join(MEDIA_DIR, filename);
+    const prompt = `Clean editorial comparison diagram or modern dark-chalkboard visual metaphor for: ${title}. ${theme}. Minimalist high-contrast B2B tech & business system concept, no cluttered text.`;
+    await generateChalkboardImage({ prompt, outPath, steps: 6 });
+    if (fs.existsSync(outPath) && fs.statSync(outPath).size > 5000) {
+      return `${PUBLIC_BASE_URL}/media/${filename}`;
+    }
+  } catch (e) {
+    console.warn(`[${role}] AI visual gen skipped:`, e?.message || e);
+  }
+  return '';
+}
+
 async function generateForSupportingAccount({ role, focusArea, pillar, now, myt }) {
   const recentPlans = db
     .prepare('SELECT planned_title FROM daily_plans WHERE account_role = ? ORDER BY id DESC LIMIT 20')
@@ -331,17 +413,20 @@ async function generateForSupportingAccount({ role, focusArea, pillar, now, myt 
       ? await generateDesignTopicDraft(topicInput, GEMINI_API_KEY, plan.modCta)
       : await generateSecondTopicDraft(topicInput, GEMINI_API_KEY, plan.modCta);
 
+    const mediaUrl = CHANNELS[role]?.allowMedia
+      ? await generateSocialVisualUrl({ title: plan.title, theme: plan.theme, role })
+      : '';
     const check = validatePostContent({
       accountRole: role,
       channelId: CHANNELS[role].channelId,
       posts,
-      mediaUrl: '',
+      mediaUrl,
     });
     if (check.ok) {
       const scheduledFor = computeAutoSlotISO(myt.dateStr, slotIdx++, now, role);
       const qIns = db.prepare(
-        'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-      ).run(role, CHANNELS[role].channelId, 'topic', plan.topicId || planId, JSON.stringify(posts), topicTag || '', 'APPROVED', scheduledFor);
+        'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ).run(role, CHANNELS[role].channelId, 'topic', plan.topicId || planId, JSON.stringify(posts), topicTag || '', mediaUrl, 'APPROVED', scheduledFor);
       db.prepare("UPDATE daily_plans SET status = 'QUEUED', queue_id = ? WHERE id = ?").run(Number(qIns.lastInsertRowid), planId);
       if (plan.topicId) {
         db.prepare("UPDATE topics SET used_count = used_count + 1, last_used_at = datetime('now') WHERE id = ?").run(plan.topicId);
@@ -374,6 +459,15 @@ async function runDailyGenerate() {
     now,
     myt,
   });
+
+  const seoArticleRefs = db
+    .prepare("SELECT title, description, links_json FROM media_contents WHERE category = 'seo_article' ORDER BY id DESC LIMIT 4")
+    .all()
+    .map((r) => {
+      let url = '';
+      try { url = JSON.parse(r.links_json || '[]')[0]?.url || ''; } catch {}
+      return { title: r.title, summary: String(r.description || '').slice(0, 140), url };
+    });
 
   // 3. Akun Utama (@mijdigital.my): Senin/Rabu/Jumat
   // Prioritas 1: Project yang BELUM di-push (anti-dobel via is_pushed = 0)
@@ -484,18 +578,19 @@ async function runDailyGenerate() {
             const pIns = db
               .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
               .run(myt.dateStr, 'main', mainPlans[0].title, mainPlans[0].theme, mainPlans[0].seoKeywords || '', 'RUJUKAN', 'PLANNED');
-            const { posts, topicTag } = await generateMainAuthorityDraft({ ...mainPlans[0], winningRefs: threadsSig.topPosts }, GEMINI_API_KEY);
+            const { posts, topicTag } = await generateMainAuthorityDraft({ ...mainPlans[0], winningRefs: threadsSig.topPosts, seoArticleRefs }, GEMINI_API_KEY);
+            const mainMediaUrl = await generateSocialVisualUrl({ title: mainPlans[0].title, theme: mainPlans[0].theme, role: 'main' });
             const check = validatePostContent({
               accountRole: 'main',
               channelId: CHANNELS.main.channelId,
               posts,
-              mediaUrl: '',
+              mediaUrl: mainMediaUrl,
             });
             if (check.ok) {
               const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'main');
               const qIns = db.prepare(
                 'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-              ).run('main', CHANNELS.main.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), topicTag || '', '', 'APPROVED', scheduledFor);
+              ).run('main', CHANNELS.main.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), topicTag || '', mainMediaUrl, 'APPROVED', scheduledFor);
               db.prepare("UPDATE daily_plans SET status = 'QUEUED', queue_id = ? WHERE id = ?").run(Number(qIns.lastInsertRowid), Number(pIns.lastInsertRowid));
               created++;
             }
@@ -613,7 +708,7 @@ async function runDailyGenerate() {
           const pIns = db
             .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
             .run(myt.dateStr, 'fb_main', fbPlans[0].title, fbPlans[0].theme, fbPlans[0].seoKeywords || '', 'RUJUKAN', 'PLANNED');
-          const { posts } = await generateFacebookPageDraft({ ...fbPlans[0], winningFbRefs }, GEMINI_API_KEY);
+          const { posts } = await generateFacebookPageDraft({ ...fbPlans[0], winningFbRefs, seoArticleRefs }, GEMINI_API_KEY);
           let fbMediaUrl = '';
           try {
             const imgRes = await generateFacebookCardImage({
@@ -724,18 +819,19 @@ async function runDailyGenerate() {
         const pIns = db
           .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
           .run(myt.dateStr, 'x_main', xPlans[0].title, xPlans[0].theme, xPlans[0].seoKeywords || '', 'NONE', 'PLANNED');
-        const { posts } = await generateTwitterAuthorityDraft({ ...xPlans[0], winningRefs: xMainSig.topPosts }, GEMINI_API_KEY);
+        const { posts } = await generateTwitterAuthorityDraft({ ...xPlans[0], winningRefs: xMainSig.topPosts, seoArticleRefs }, GEMINI_API_KEY);
+        const xMediaUrl = await generateSocialVisualUrl({ title: xPlans[0].title, theme: xPlans[0].theme, role: 'x_main' });
         const check = validatePostContent({
           accountRole: 'x_main',
           channelId: CHANNELS.x_main.channelId,
           posts,
-          mediaUrl: '',
+          mediaUrl: xMediaUrl,
         });
         if (check.ok) {
           const scheduledFor = pickXMainScheduleISO(xSlot);
           const qIns = db.prepare(
             'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-          ).run('x_main', CHANNELS.x_main.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), '', '', 'APPROVED', scheduledFor);
+          ).run('x_main', CHANNELS.x_main.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), '', xMediaUrl, 'APPROVED', scheduledFor);
           db.prepare("UPDATE daily_plans SET status = 'QUEUED', queue_id = ? WHERE id = ?").run(Number(qIns.lastInsertRowid), Number(pIns.lastInsertRowid));
           created++;
         }
@@ -779,18 +875,19 @@ async function runDailyGenerate() {
         const pIns = db
           .prepare('INSERT INTO daily_plans (plan_date, account_role, planned_title, planned_theme, seo_keywords, mod_cta, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
           .run(myt.dateStr, 'x_system', xsPlans[0].title, xsPlans[0].theme, xsPlans[0].seoKeywords || '', modCta, 'PLANNED');
-        const { posts } = await generateXSystemBriefDraft({ ...xsPlans[0], winningRefs: xsSig.topPosts }, GEMINI_API_KEY, modCta);
+        const { posts } = await generateXSystemBriefDraft({ ...xsPlans[0], winningRefs: xsSig.topPosts, seoArticleRefs }, GEMINI_API_KEY, modCta);
+        const xsMediaUrl = await generateSocialVisualUrl({ title: xsPlans[0].title, theme: xsPlans[0].theme, role: 'x_system' });
         const check = validatePostContent({
           accountRole: 'x_system',
           channelId: CHANNELS.x_system.channelId,
           posts,
-          mediaUrl: '',
+          mediaUrl: xsMediaUrl,
         });
         if (check.ok) {
           const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'x_system');
           const qIns = db.prepare(
             'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-          ).run('x_system', CHANNELS.x_system.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), '', '', 'APPROVED', scheduledFor);
+          ).run('x_system', CHANNELS.x_system.channelId, 'manual', Number(pIns.lastInsertRowid), JSON.stringify(posts), '', xsMediaUrl, 'APPROVED', scheduledFor);
           db.prepare("UPDATE daily_plans SET status = 'QUEUED', queue_id = ? WHERE id = ?").run(Number(qIns.lastInsertRowid), Number(pIns.lastInsertRowid));
           created++;
         }
@@ -838,18 +935,21 @@ async function runDailyGenerate() {
           .prepare('SELECT * FROM media_contents ORDER BY used_count ASC, id ASC LIMIT 1')
           .get();
         if (gbpContent) {
-          const { posts } = await generateGoogleBusinessDraft(gbpContent, GEMINI_API_KEY);
+          const parsedLinks = (() => { try { return JSON.parse(gbpContent.links_json || '[]'); } catch { return []; } })();
+          const parsedMedia = (() => { try { return JSON.parse(gbpContent.media_urls_json || '[]'); } catch { return []; } })();
+          const primaryMedia = gbpContent.image_url || parsedMedia[0]?.url || '';
+          const { posts } = await generateGoogleBusinessDraft({ ...gbpContent, links: parsedLinks, url: parsedLinks[0]?.url || '' }, GEMINI_API_KEY);
           const check = validatePostContent({
             accountRole: 'gbp_main',
             channelId: CHANNELS.gbp_main.channelId,
             posts,
-            mediaUrl: gbpContent.image_url || '',
+            mediaUrl: primaryMedia,
           });
           if (check.ok) {
             const scheduledFor = computeAutoSlotISO(myt.dateStr, 0, now, 'gbp_main');
             db.prepare(
               'INSERT INTO queue (account_role, channel_id, source_type, source_id, posts_json, topic_tag, media_url, status, scheduled_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            ).run('gbp_main', CHANNELS.gbp_main.channelId, 'content', gbpContent.id, JSON.stringify(posts), '', gbpContent.image_url || '', 'APPROVED', scheduledFor);
+            ).run('gbp_main', CHANNELS.gbp_main.channelId, 'content', gbpContent.id, JSON.stringify(posts), '', primaryMedia, 'APPROVED', scheduledFor);
             db.prepare("UPDATE media_contents SET used_count = used_count + 1, last_used_at = datetime('now') WHERE id = ?").run(gbpContent.id);
             created++;
           }
@@ -871,7 +971,7 @@ async function runDailyGenerate() {
           ];
           const gbpCount = db.prepare("SELECT COUNT(*) AS c FROM queue WHERE account_role = 'gbp_main'").get().c;
           const pkg = promoPackages[gbpCount % promoPackages.length];
-          const { posts } = await generateGoogleBusinessDraft(pkg, GEMINI_API_KEY);
+          const { posts } = await generateGoogleBusinessDraft({ ...pkg, seoArticleRefs }, GEMINI_API_KEY);
           const check = validatePostContent({
             accountRole: 'gbp_main',
             channelId: CHANNELS.gbp_main.channelId,
@@ -982,6 +1082,12 @@ async function runWorkerTick() {
       if (res.ok) published++;
       else skipped++;
     } catch (err) {
+      if (err?.isRateLimit) {
+        // 429 Buffer: JANGAN tandai FAILED. Item tetap APPROVED & otomatis jalan lagi setelah jeda berakhir.
+        db.prepare("UPDATE queue SET error_message = ?, updated_at = datetime('now') WHERE id = ?").run(String(err.message).slice(0, 200), item.id);
+        skipped++;
+        continue;
+      }
       db.prepare("UPDATE queue SET status = 'FAILED', error_message = ?, updated_at = datetime('now') WHERE id = ?").run(
         err.message,
         item.id
@@ -1216,6 +1322,7 @@ const server = http.createServer(async (req, res) => {
                   j.scheduled_for = cached.value;
                   return;
                 }
+                if (isBufferBlocked(gbpTok)) return;
                 const r = await fetch(process.env.BUFFER_API_URL || 'https://api.buffer.com', {
                   method: 'POST',
                   headers: { Authorization: `Bearer ${gbpTok}`, 'Content-Type': 'application/json' },
@@ -1319,6 +1426,206 @@ const server = http.createServer(async (req, res) => {
         videoTitle: title,
       });
       return sendJson(res, { ok: true, bufferPost: out });
+    }
+
+    if (pathname === '/api/claude-video/config' && req.method === 'GET') {
+      return sendJson(res, { ok: true, config: getClaudeVideoConfig() });
+    }
+
+    if (pathname === '/api/claude-video/config' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const config = saveClaudeVideoConfig(body);
+      return sendJson(res, { ok: true, config });
+    }
+
+    if (pathname === '/api/claude-video/status' && req.method === 'GET') {
+      const ideasCount = claudeVideoDb.prepare('SELECT COUNT(*) AS cnt FROM cv_ideas').get()?.cnt || 0;
+      const jobStats = claudeVideoDb
+        .prepare('SELECT status, COUNT(*) AS cnt FROM cv_jobs GROUP BY status')
+        .all();
+      return sendJson(res, {
+        ok: true,
+        ideasCount,
+        jobStats,
+        inboxDir: CLAUDE_INBOX_DIR,
+        outputDir: CLAUDE_OUTPUT_DIR,
+      });
+    }
+
+    if (pathname === '/api/claude-video/ideas' && req.method === 'GET') {
+      const items = claudeVideoDb
+        .prepare("SELECT *, datetime(created_at, '+8 hours') AS created_myt FROM cv_ideas ORDER BY id DESC LIMIT 50")
+        .all();
+      return sendJson(res, { items });
+    }
+
+    if (pathname === '/api/claude-video/ideas/generate' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const out = await generateClaudeVideoIdeas({
+        count: Number(body.count || 1),
+        topic: String(body.topic || '').trim(),
+        pillar: body.pillar || 'auto',
+        language: body.language || 'id',
+        geminiApiKey: GEMINI_API_KEY,
+      });
+      return sendJson(res, out);
+    }
+
+    if (pathname === '/api/claude-video/jobs' && req.method === 'GET') {
+      const items = claudeVideoDb
+        .prepare(
+          "SELECT *, datetime(created_at, '+8 hours') AS created_myt, datetime(updated_at, '+8 hours') AS updated_myt FROM cv_jobs ORDER BY id DESC LIMIT 50"
+        )
+        .all();
+      return sendJson(res, { items });
+    }
+
+    if (pathname === '/api/claude-video/jobs/create' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      let job;
+      if (body.ideaId) {
+        const idea = claudeVideoDb.prepare('SELECT * FROM cv_ideas WHERE id = ?').get(Number(body.ideaId));
+        if (!idea) return sendJson(res, { error: 'Ide tidak ditemukan' }, 404);
+        const parsed = JSON.parse(idea.script_json || '{}');
+        job = createClaudeVideoJob({
+          ideaId: idea.id,
+          title: idea.title,
+          scenes: parsed.scenes || null,
+          promptText: idea.full_prompt,
+          captionText: idea.caption_text,
+          hashtags: JSON.parse(idea.hashtags_json || '[]'),
+          targetChannels: body.targetChannels || 'reels,tiktok',
+        });
+      } else {
+        if (!body.title) return sendJson(res, { error: 'Parameter title atau ideaId wajib diisi' }, 400);
+        job = createClaudeVideoJob({
+          title: body.title,
+          scenes: body.scenes || null,
+          promptText: body.promptText || '',
+          captionText: body.captionText || body.title,
+          hashtags: body.hashtags || [],
+          targetChannels: body.targetChannels || 'reels,tiktok',
+        });
+      }
+      return sendJson(res, { ok: true, job });
+    }
+
+    if (pathname === '/api/claude-video/next-prompt' && req.method === 'GET') {
+      const job = claudeVideoDb
+        .prepare("SELECT * FROM cv_jobs WHERE status = 'PENDING' ORDER BY id ASC LIMIT 1")
+        .get();
+      if (!job) return sendJson(res, { ok: true, job: null });
+      return sendJson(res, {
+        ok: true,
+        job,
+        outputPath: path.join(CLAUDE_OUTPUT_DIR, `job_${job.id}.mp4`),
+      });
+    }
+
+    if (pathname === '/api/claude-video/jobs/mark-sent' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const jobId = Number(body.jobId || 0);
+      if (!jobId) return sendJson(res, { error: 'jobId wajib diisi' }, 400);
+      claudeVideoDb
+        .prepare("UPDATE cv_jobs SET status = 'SENT_TO_CLAUDE', updated_at = datetime('now') WHERE id = ?")
+        .run(jobId);
+      const job = claudeVideoDb.prepare('SELECT * FROM cv_jobs WHERE id = ?').get(jobId);
+      return sendJson(res, { ok: true, job });
+    }
+
+    if (pathname === '/api/claude-video/jobs/complete' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const jobId = Number(body.jobId || 0);
+      const mp4Path = String(body.mp4Path || path.join(CLAUDE_OUTPUT_DIR, `job_${jobId}.mp4`));
+      if (!jobId) return sendJson(res, { error: 'jobId wajib diisi' }, 400);
+      const job = await completeClaudeVideoJob(jobId, mp4Path, {
+        captionText: body.captionText,
+        hashtags: body.hashtags,
+      });
+      return sendJson(res, { ok: true, job });
+    }
+
+    if (pathname === '/api/claude-video/sync' && req.method === 'POST') {
+      const out = await syncCompletedClaudeVideos();
+      return sendJson(res, { ok: true, ...out });
+    }
+
+    if (pathname === '/api/claude-video/auto-cycle' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const out = await runOneClaudeVideoAutoCycle({
+        topic: String(body.topic || '').trim(),
+        pillar: body.pillar || 'auto',
+        geminiApiKey: GEMINI_API_KEY,
+      });
+      return sendJson(res, out);
+    }
+
+    if (pathname === '/api/claude-video/jobs/download' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const jobId = Number(body.jobId || 0);
+      const downloadUrl = String(body.downloadUrl || '').trim();
+      if (!jobId || !downloadUrl) {
+        return sendJson(res, { error: 'jobId dan downloadUrl wajib diisi' }, 400);
+      }
+      const job = await downloadMp4ToOutput(jobId, downloadUrl, {
+        captionText: body.captionText,
+        hashtags: body.hashtags,
+      });
+      return sendJson(res, { ok: true, job });
+    }
+
+    if (pathname === '/api/claude-video/jobs/handle-response' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const jobId = Number(body.jobId || 0);
+      if (!jobId) return sendJson(res, { error: 'jobId wajib diisi' }, 400);
+      const out = await handleClaudeResponse({
+        jobId,
+        claudeReply: body.claudeReply || '',
+        downloadUrl: body.downloadUrl || '',
+        captionText: body.captionText,
+        hashtags: body.hashtags,
+      });
+      return sendJson(res, out);
+    }
+
+    if (pathname === '/api/claude-video/jobs/publish' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const jobId = Number(body.jobId || 0);
+      if (!jobId) return sendJson(res, { error: 'jobId wajib diisi' }, 400);
+      const out = await publishClaudeVideoJob(jobId);
+      return sendJson(res, out);
+    }
+
+    if (pathname === '/api/claude-video/web-status' && req.method === 'GET') {
+      return sendJson(res, {
+        ok: true,
+        loggedIn: hasClaudeBrowserSession(),
+        sessionDir: CLAUDE_SESSION_DIR,
+      });
+    }
+
+    if (pathname === '/api/claude-video/import-cookie' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const out = await importClaudeSessionKey(body.sessionKey || '');
+      return sendJson(res, out);
+    }
+
+    if (pathname === '/api/claude-video/web-send' && req.method === 'POST') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      let jobId = Number(body.jobId || 0);
+      if (!jobId) {
+        const next = claudeVideoDb
+          .prepare("SELECT id FROM cv_jobs WHERE status = 'PENDING' ORDER BY id ASC LIMIT 1")
+          .get();
+        jobId = Number(next?.id || 0);
+      }
+      if (!jobId) return sendJson(res, { error: 'Tidak ada job PENDING untuk dikirim.' }, 404);
+      const out = await sendJobToClaudeWeb(jobId, {
+        chatUrl: String(body.chatUrl || '').trim(),
+        maxFollowUps: Number(body.maxFollowUps ?? 2),
+        cdpUrl: String(body.cdpUrl || '').trim(),
+      });
+      return sendJson(res, out);
     }
 
     if (pathname === '/api/ig/ideas' && req.method === 'GET') {
@@ -1462,6 +1769,15 @@ const server = http.createServer(async (req, res) => {
         } else if (role === 'tt_mijsystem' || role === 'tt_mijdigital_web') {
           pub = ttQuotesDb.prepare("SELECT COUNT(*) AS c FROM tt_quotes_jobs WHERE target_role = ? AND status IN ('PUBLISHED', 'SCHEDULED') AND substr(datetime(updated_at, '+8 hours'), 1, 10) = ?").get(role, myt.dateStr).c;
           appr = ttQuotesDb.prepare("SELECT COUNT(*) AS c FROM tt_quotes_jobs WHERE target_role = ? AND status = 'READY'").get(role).c;
+        } else if (role === 'substack_main') {
+          try {
+            if (fs.existsSync('/root/marketing-mij/data/substack.db')) {
+              const sdb = new DatabaseSync('/root/marketing-mij/data/substack.db', { readOnly: true });
+              pub = sdb.prepare("SELECT COUNT(*) AS c FROM substack_notes WHERE status IN ('PUBLISHED', 'SCHEDULED') AND substr(datetime(COALESCE(NULLIF(published_at,''), updated_at), '+8 hours'), 1, 10) = ?").get(myt.dateStr).c;
+              appr = sdb.prepare("SELECT COUNT(*) AS c FROM substack_notes WHERE status = 'APPROVED'").get().c;
+              sdb.close();
+            }
+          } catch {}
         } else if (role === 'ig_main') {
           pub = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_main' AND status = 'PUBLISHED' AND substr(datetime(created_at, '+8 hours'), 1, 10) = ?").get(myt.dateStr).c;
           appr = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_main' AND status = 'SCHEDULED'").get().c;
@@ -1482,7 +1798,7 @@ const server = http.createServer(async (req, res) => {
         const descMap = {
           main: 'Main Threads • Projects & Brand Authority (Mon/Wed/Fri)',
           second: 'Threads #2 • Business & Operations (2x/day)',
-          design: 'Threads #3 • Website Design & UI/UX (2x/day)',
+          design: 'Threads #3 • Website Design & UI/UX (1x/day warm-up)',
           x_main: 'Personal Founder X • AI-Adaptive (1-3/day)',
           x_system: 'X #2 • Business Systems Brief (Mon/Thu)',
           fb_main: 'Main FB Page • Feed Post + Photo (2x/day)',
@@ -1490,6 +1806,7 @@ const server = http.createServer(async (req, res) => {
           gbp_main: 'Google Business • Projects & Content + Photo (Tue/Thu)',
           ig_main: 'Instagram • Auto Photo & Slide Carousel (2x/day)',
           ig_chainasia: 'ChainAsia IG • Research & Web Engineering (2x/day + Alert)',
+          substack_main: 'Substack Notes • SEO-Safe Article Teasers & Deep Notes (1-2x/day)',
         };
         return {
           role,
@@ -1784,6 +2101,134 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    if (pathname === '/api/x-reply/status' && req.method === 'GET') {
+      initXReplyDB();
+      const cb = getCircuitBreaker();
+      const sessDir = '/root/marketing-mij/data/x_puppeteer_session';
+      const hasSession = fs.existsSync(sessDir) && fs.readdirSync(sessDir).length > 0;
+      const myt = getMYTParts(new Date());
+      const todayCount = xReplyDb
+        .prepare("SELECT COUNT(*) AS cnt FROM x_reply_logs WHERE mode = 'inbox_radar' AND status = 'PUBLISHED' AND substr(datetime(created_at, '+8 hours'), 1, 10) = ?")
+        .get(myt.dateStr).cnt;
+      const logs = xReplyDb.prepare('SELECT id, mode, target_author, target_url, reply_style, reply_text, typing_delay_ms, status, error_message, created_at FROM x_reply_logs ORDER BY id DESC LIMIT 15').all();
+      return sendJson(res, { hasSession, circuitBreaker: cb, todayCount, maxPerDay: 3, logs });
+    }
+
+    if (pathname === '/api/x-reply/reset-cb' && req.method === 'POST') {
+      initXReplyDB();
+      setCircuitBreaker(false, '');
+      return sendJson(res, { ok: true });
+    }
+
+    if (pathname === '/api/x-reply/login-cookies' && req.method === 'POST') {
+      const b = await readJsonBody(req);
+      const authToken = String(b.authToken || '').trim();
+      const ct0 = String(b.ct0 || '').trim();
+      if (!authToken || !ct0) return sendJson(res, { error: 'auth_token dan ct0 wajib diisi.' }, 400);
+      try {
+        const { createRequire } = await import('node:module');
+        const reqMod = createRequire(import.meta.url);
+        const puppeteer = reqMod('/root/wa-gateway/node_modules/puppeteer');
+        const sessDir = '/root/marketing-mij/data/x_puppeteer_session';
+        fs.mkdirSync(sessDir, { recursive: true });
+        const browser = await puppeteer.launch({
+          headless: true,
+          userDataDir: sessDir,
+          args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-blink-features=AutomationControlled'],
+        });
+        try {
+          const page = await browser.newPage();
+          await page.setCookie(
+            { name: 'auth_token', value: authToken, domain: '.x.com', path: '/', httpOnly: true, secure: true },
+            { name: 'ct0', value: ct0, domain: '.x.com', path: '/', secure: true }
+          );
+          await page.goto('https://x.com/home', { waitUntil: 'domcontentloaded', timeout: 30000 });
+          await new Promise((r) => setTimeout(r, 4000));
+          const urlNow = page.url();
+          if (urlNow.includes('/login') || urlNow.includes('/i/flow/login')) {
+            return sendJson(res, { error: 'Cookie tidak valid atau sudah expired (diarahkan ke /login).' }, 400);
+          }
+          initXReplyDB();
+          setCircuitBreaker(false, '');
+          return sendJson(res, { ok: true, url: urlNow });
+        } finally {
+          await browser.close().catch(() => {});
+        }
+      } catch (e) {
+        return sendJson(res, { error: e?.message || 'Gagal inject cookie X' }, 500);
+      }
+    }
+
+    if (pathname === '/api/reply-assistant' && req.method === 'POST') {
+      const b = await readJsonBody(req);
+      const targetPost = String(b.targetPost || '').trim();
+      const platform = String(b.platform || 'threads').trim();
+      const persona = String(b.persona || '@mijdigital.my').trim();
+      if (!targetPost) return sendJson(res, { error: 'Paste isi postingan viral yang ingin dibalas.' }, 400);
+
+      const prompt = `You are a sharp, human-sounding founder/strategist replying from "${persona}" on ${platform === 'twitter' ? 'X (Twitter)' : 'Threads'} to a viral post from a big account.
+TARGET VIRAL POST:
+"""
+${targetPost.slice(0, 1500)}
+"""
+
+GOAL: Win profile visits, likes, and follows from readers of this big account WITHOUT sounding spammy, promotional, or robotic. Never drop URLs or pitch services directly. Connect naturally to real-world insights (Personal Branding, Business Systems, Client Psychology, or Execution) only if relevant.
+
+Generate 3 distinct reply options (each 18-45 words, conversational English, zero hashtags):
+1. "Sharp Insight" (adds a non-obvious psychological or operational angle)
+2. "Relatable Reality" (short grounded observation founders immediately nod to)
+3. "Smart Follow-Up" (a punchy observation + 1 thought-provoking question)
+
+OUTPUT STRICT JSON ONLY:
+{
+  "replies": [
+    { "style": "Sharp Insight", "text": "..." },
+    { "style": "Relatable Reality", "text": "..." },
+    { "style": "Smart Follow-Up", "text": "..." }
+  ]
+}`;
+      try {
+        const keys = [...new Set([
+          ...(process.env.GEMINI_API_KEYS || '').split(',').map((s) => s.trim()).filter(Boolean),
+          GEMINI_API_KEY,
+        ].filter(Boolean))];
+        let parsed = null;
+        let lastErr = '';
+        for (const k of keys) {
+          const r = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${k}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { responseMimeType: 'application/json', temperature: 0.85 },
+              }),
+              signal: AbortSignal.timeout(20000),
+            }
+          );
+          const data = await r.json().catch(() => ({}));
+          if (!r.ok) {
+            lastErr = data?.error?.message || `HTTP ${r.status}`;
+            continue;
+          }
+          const raw = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '')
+            .replace(/^```json\s*/i, '')
+            .replace(/```\s*$/i, '')
+            .trim();
+          if (raw) {
+            parsed = JSON.parse(raw);
+            break;
+          }
+          lastErr = 'Empty Gemini response';
+        }
+        if (!parsed?.replies) return sendJson(res, { error: lastErr || 'Gagal generate balasan AI' }, 502);
+        return sendJson(res, { ok: true, replies: parsed.replies });
+      } catch (e) {
+        return sendJson(res, { error: e?.message || 'Gagal generate balasan AI' }, 500);
+      }
+    }
+
     if (pathname === '/api/seo/realtime' && req.method === 'GET') {
       const pillar = url.searchParams.get('pillar') || 'business_system';
       const q = url.searchParams.get('q');
@@ -1796,8 +2241,12 @@ const server = http.createServer(async (req, res) => {
       const monthStartUTC = new Date(Date.parse(`${month}-01T00:00:00+08:00`)).toISOString();
 
       // Fetch live Buffer connection status for both tokens
+      globalThis.__bufChanCache = globalThis.__bufChanCache || new Map();
       const fetchOrgChannels = async (token, orgId) => {
         if (!token) return [];
+        const cached = globalThis.__bufChanCache.get(orgId);
+        if (cached && Date.now() - cached.ts < 15 * 60 * 1000) return cached.data;
+        if (isBufferBlocked(token)) return cached?.data || [];
         try {
           const r = await fetch('https://api.buffer.com', {
             method: 'POST',
@@ -1808,18 +2257,21 @@ const server = http.createServer(async (req, res) => {
             signal: AbortSignal.timeout(4000),
           });
           const d = await r.json();
-          return d?.data?.channels || [];
+          const list = d?.data?.channels || [];
+          if (list.length > 0) globalThis.__bufChanCache.set(orgId, { ts: Date.now(), data: list });
+          return list;
         } catch {
-          return [];
+          return cached?.data || [];
         }
       };
 
-      const [ch1, ch2, ch3] = await Promise.all([
+      const [ch1, ch2, ch3, ch4] = await Promise.all([
         fetchOrgChannels(BUFFER_API_TOKEN, '69ec806c98da3108b896ca74'),
         fetchOrgChannels(BUFFER_MAIN_SOCIAL_TOKEN, '69e9e0969b3176a8f53ad458'),
         fetchOrgChannels(BUFFER_GBP_TOKEN, '6b16a1374aa6fd36d04a6e6c'),
+        fetchOrgChannels(process.env.BUFFER_TIKTOK_TOKEN || '', '6b2173c33215defaf7806985'),
       ]);
-      const bufMap = new Map([...ch1, ...ch2, ...ch3].map((c) => [c.id, c]));
+      const bufMap = new Map([...ch1, ...ch2, ...ch3, ...ch4].map((c) => [c.id, c]));
 
       const perAccount = Object.keys(CHANNELS).map((role) => {
         const cfg = CHANNELS[role];
@@ -1838,6 +2290,16 @@ const server = http.createServer(async (req, res) => {
           pub = ttQuotesDb.prepare("SELECT COUNT(*) AS c FROM tt_quotes_jobs WHERE target_role = ? AND status = 'PUBLISHED'").get(role).c;
           app = ttQuotesDb.prepare("SELECT COUNT(*) AS c FROM tt_quotes_jobs WHERE target_role = ? AND status IN ('READY', 'SCHEDULED')").get(role).c;
           fail = ttQuotesDb.prepare("SELECT COUNT(*) AS c FROM tt_quotes_jobs WHERE target_role = ? AND status IN ('PUBLISH_FAILED', 'FAILED')").get(role).c;
+        } else if (role === 'substack_main') {
+          try {
+            if (fs.existsSync('/root/marketing-mij/data/substack.db')) {
+              const sdb = new DatabaseSync('/root/marketing-mij/data/substack.db', { readOnly: true });
+              pub = sdb.prepare("SELECT COUNT(*) AS c FROM substack_notes WHERE status = 'PUBLISHED'").get().c;
+              app = sdb.prepare("SELECT COUNT(*) AS c FROM substack_notes WHERE status IN ('APPROVED', 'SCHEDULED')").get().c;
+              fail = sdb.prepare("SELECT COUNT(*) AS c FROM substack_notes WHERE status = 'PUBLISH_FAILED'").get().c;
+              sdb.close();
+            }
+          } catch {}
         } else if (role === 'ig_main') {
           pub = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_main' AND status = 'PUBLISHED'").get().c;
           app = igDb.prepare("SELECT COUNT(*) AS c FROM ig_jobs WHERE account_role = 'ig_main' AND status = 'SCHEDULED'").get().c;
@@ -1895,6 +2357,19 @@ const server = http.createServer(async (req, res) => {
         isDisconnected: igBuf ? Boolean(igBuf.isDisconnected) : null,
       });
 
+      const caReelsPub = caReelsDb.prepare("SELECT COUNT(*) AS c FROM ca_reels_jobs WHERE status = 'PUBLISHED'").get().c;
+      const caReelsSch = caReelsDb.prepare("SELECT COUNT(*) AS c FROM ca_reels_jobs WHERE status IN ('READY', 'SCHEDULED')").get().c;
+      const caReelsFail = caReelsDb.prepare("SELECT COUNT(*) AS c FROM ca_reels_jobs WHERE status = 'PUBLISH_FAILED'").get().c;
+      const caBuf = bufMap.get(CHANNELS.ig_chainasia.channelId);
+      perAccount.push({
+        role: 'ig_chainasia_reels',
+        handle: '@chainasiaconnect.co.id (IG Reels)',
+        published: caReelsPub,
+        scheduled: caReelsSch,
+        failed: caReelsFail,
+        isDisconnected: caBuf ? Boolean(caBuf.isDisconnected) : null,
+      });
+
       const rows = db
         .prepare("SELECT status, COALESCE(published_at, scheduled_for, created_at) AS ts FROM queue WHERE COALESCE(published_at, scheduled_for, created_at) >= ?")
         .all(monthStartUTC);
@@ -1906,6 +2381,9 @@ const server = http.createServer(async (req, res) => {
         .all(monthStartUTC);
       const caRows = caDb
         .prepare("SELECT status, created_at AS ts FROM ca_jobs WHERE created_at >= ?")
+        .all(monthStartUTC);
+      const caReelsRows = caReelsDb
+        .prepare("SELECT status, updated_at AS ts FROM ca_reels_jobs WHERE updated_at >= ?")
         .all(monthStartUTC);
       const fbPostRows = db
         .prepare("SELECT status, COALESCE(published_at, scheduled_for, created_at) AS ts FROM queue WHERE account_role = 'fb_main' AND COALESCE(published_at, scheduled_for, created_at) >= ?")
@@ -1986,7 +2464,7 @@ const server = http.createServer(async (req, res) => {
         if (vr.tiktok_status === 'PUBLISHED') byDayMap[myt.dateStr].published++;
         else if (vr.tiktok_status === 'PUBLISH_FAILED') byDayMap[myt.dateStr].failed++;
       }
-      for (const ir of [...igRows, ...caRows]) {
+      for (const ir of [...igRows, ...caRows, ...caReelsRows]) {
         const d = new Date(ir.ts.endsWith('Z') || ir.ts.includes('+') ? ir.ts : ir.ts + 'Z');
         if (Number.isNaN(d.getTime())) continue;
         const myt = getMYTParts(d);
@@ -2054,17 +2532,124 @@ const server = http.createServer(async (req, res) => {
         seoSchedule = JSON.parse(fs.readFileSync('/root/marketing-mij/data/seo_schedule_state.json', 'utf8'));
       } catch {}
 
+      let waChannelStats = {
+        channelId: process.env.WA_CHANNEL_ID || '120363426462795384@newsletter',
+        subscriberCount: 0,
+        totalReactions: 0,
+        totalForwards: 0,
+        published: 0,
+        scheduled: 0,
+        failed: 0,
+        todayPublished: 0,
+        todayTarget: 2,
+        items: [],
+      };
+      try {
+        const waDbPath = '/root/marketing-mij/data/wa_channel.db';
+        if (fs.existsSync(waDbPath)) {
+          const waDb = new DatabaseSync(waDbPath, { readOnly: true });
+          const counts = waDb.prepare('SELECT status, COUNT(*) AS cnt FROM wa_channel_posts GROUP BY status').all();
+          for (const c of counts) {
+            if (c.status === 'PUBLISHED') waChannelStats.published = Number(c.cnt || 0);
+            else if (c.status === 'APPROVED') waChannelStats.scheduled = Number(c.cnt || 0);
+            else if (c.status === 'PUBLISH_FAILED') waChannelStats.failed = Number(c.cnt || 0);
+          }
+          try {
+            const subRow = waDb.prepare("SELECT value FROM wa_channel_meta WHERE key = 'subscriber_count'").get();
+            if (subRow?.value) waChannelStats.subscriberCount = Number(subRow.value || 0);
+            const sumRow = waDb.prepare('SELECT COALESCE(SUM(reactions_count),0) AS rx, COALESCE(SUM(forwards_count),0) AS fw FROM wa_channel_posts').get();
+            waChannelStats.totalReactions = Number(sumRow?.rx || 0);
+            waChannelStats.totalForwards = Number(sumRow?.fw || 0);
+          } catch {}
+          const nowMYTStr = getMYTParts(new Date()).dateStr;
+          const todayPubRow = waDb
+            .prepare("SELECT COUNT(*) AS cnt FROM wa_channel_posts WHERE status = 'PUBLISHED' AND substr(datetime(published_at, '+8 hours'), 1, 10) = ?")
+            .get(nowMYTStr);
+          waChannelStats.todayPublished = Number(todayPubRow?.cnt || 0);
+          const dailyRow = waDb.prepare('SELECT target_count FROM wa_channel_daily WHERE date_str = ?').get(nowMYTStr);
+          if (dailyRow?.target_count) waChannelStats.todayTarget = Number(dailyRow.target_count);
+          waChannelStats.items = waDb
+            .prepare('SELECT id, source_type, planned_title, topic_tag, status, scheduled_for, published_at, wa_message_id, error_message, media_url, reactions_count, forwards_count, substr(text_content, 1, 220) AS preview FROM wa_channel_posts ORDER BY id DESC LIMIT 12')
+            .all();
+          waDb.close();
+        }
+      } catch {}
+
       const forceRefresh = url.searchParams.get('refresh') === '1';
-      const [zernioCards, accountConnections] = await Promise.all([
+      const [zernioCards, accountConnections, gscAnalytics] = await Promise.all([
         getAllZernioDashboardCards({ force: true }).catch((e) => {
           console.warn('[analytics] Gagal load zernioCards:', e?.message || e);
           return [];
         }),
-        getAllAccountConnectionInfo({ force: true }).catch((e) => {
+        getAllAccountConnectionInfo({ force: forceRefresh }).catch((e) => {
           console.warn('[analytics] Gagal load accountConnections:', e?.message || e);
           return {};
         }),
+        getZernioGscSignals({ force: true }).catch((e) => {
+          console.warn('[analytics] Gagal load gscAnalytics:', e?.message || e);
+          return null;
+        }),
       ]);
+
+      let substackStats = {
+        channelId: CHANNELS.substack_main?.channelId || '6b26c054b77058c0402760ad',
+        published: 0,
+        scheduled: 0,
+        failed: 0,
+        todayPublished: 0,
+        todayTarget: 2,
+        items: [],
+      };
+      try {
+        const subDbPath = '/root/marketing-mij/data/substack.db';
+        if (fs.existsSync(subDbPath)) {
+          const sdb = new DatabaseSync(subDbPath, { readOnly: true });
+          const counts = sdb.prepare('SELECT status, COUNT(*) AS cnt FROM substack_notes GROUP BY status').all();
+          for (const c of counts) {
+            if (c.status === 'PUBLISHED') substackStats.published = Number(c.cnt || 0);
+            else if (c.status === 'APPROVED' || c.status === 'SCHEDULED') substackStats.scheduled += Number(c.cnt || 0);
+            else if (c.status === 'PUBLISH_FAILED') substackStats.failed = Number(c.cnt || 0);
+          }
+          const nowMYTStr = getMYTParts(new Date()).dateStr;
+          const todayPubRow = sdb
+            .prepare("SELECT COUNT(*) AS cnt FROM substack_notes WHERE status IN ('PUBLISHED','SCHEDULED') AND substr(datetime(COALESCE(NULLIF(published_at,''), updated_at), '+8 hours'), 1, 10) = ?")
+            .get(nowMYTStr);
+          substackStats.todayPublished = Number(todayPubRow?.cnt || 0);
+          const dailyRow = sdb.prepare('SELECT target_count FROM substack_daily WHERE date_str = ?').get(nowMYTStr);
+          if (dailyRow?.target_count) substackStats.todayTarget = Number(dailyRow.target_count);
+          substackStats.items = sdb
+            .prepare('SELECT id, source_type, title, topic_tag, status, scheduled_for, published_at, buffer_post_id, error_message, substr(note_text, 1, 240) AS preview FROM substack_notes ORDER BY id DESC LIMIT 15')
+            .all();
+          sdb.close();
+        }
+      } catch {}
+
+      let rednoteStats = {
+        published: 0,
+        failed: 0,
+        todayPublished: 0,
+        todayTarget: 2,
+        items: [],
+      };
+      try {
+        const xhsDbPath = '/root/marketing-mij/data/xhs.db';
+        if (fs.existsSync(xhsDbPath)) {
+          const xdb = new DatabaseSync(xhsDbPath, { readOnly: true });
+          const counts = xdb.prepare('SELECT status, COUNT(*) AS cnt FROM xhs_jobs GROUP BY status').all();
+          for (const c of counts) {
+            if (c.status === 'PUBLISHED') rednoteStats.published = Number(c.cnt || 0);
+            else rednoteStats.failed += Number(c.cnt || 0);
+          }
+          const nowMYTStr = getMYTParts(new Date()).dateStr;
+          rednoteStats.todayPublished = Number(
+            xdb.prepare("SELECT COUNT(*) AS cnt FROM xhs_jobs WHERE status = 'PUBLISHED' AND substr(datetime(created_at, '+8 hours'), 1, 10) = ?").get(nowMYTStr)?.cnt || 0
+          );
+          rednoteStats.items = xdb
+            .prepare('SELECT id, source_db, source_id, title, caption_text, status, error_message, created_at FROM xhs_jobs ORDER BY id DESC LIMIT 15')
+            .all();
+          xdb.close();
+        }
+      } catch {}
 
       return sendJson(res, {
         month,
@@ -2075,12 +2660,18 @@ const server = http.createServer(async (req, res) => {
         igAnalytics: { summary: igSummary, topPosts: igTopPosts },
         zernioCards,
         accountConnections,
+        cfAccounts: accountConnections?.__cfAccounts || [],
+        gscAnalytics,
         zernioConnectedRoles: getZernioConnectedRoles(),
+        waChannel: waChannelStats,
+        substack: substackStats,
+        rednote: rednoteStats,
         seoArticles: {
           total: seoArticlesList.length,
           syncedToContent: syncedSeoCount,
           lastPublishedDate: seoSchedule.last_published_date || '-',
           lastPublishedAtMyt: seoSchedule.last_published_at_myt || '-',
+          lastSlug: seoSchedule.last_slug || '',
           nextOptimalHourMyt: Number.isInteger(seoSchedule.next_optimal_hour_myt) ? seoSchedule.next_optimal_hour_myt : 10,
           items: seoArticlesList.slice(0, 8),
         },
@@ -2138,6 +2729,25 @@ const server = http.createServer(async (req, res) => {
         });
       }
       return sendJson(res, { month, items });
+    }
+
+    if (pathname === '/api/platform-posts' && req.method === 'GET') {
+      const roles = (url.searchParams.get('roles') || '')
+        .split(',')
+        .map((r) => r.trim())
+        .filter((r) => /^[a-z0-9_]+$/.test(r));
+      if (roles.length === 0) return sendJson(res, { items: [] });
+      const limit = Math.min(Number(url.searchParams.get('limit') || 40), 100);
+      const placeholders = roles.map(() => '?').join(',');
+      const items = db
+        .prepare(`
+          SELECT id, account_role, source_type, posts_json, topic_tag, status, scheduled_for, published_at, buffer_post_id, error_message, created_at
+          FROM queue
+          WHERE account_role IN (${placeholders})
+          ORDER BY id DESC LIMIT ?
+        `)
+        .all(...roles, limit);
+      return sendJson(res, { items });
     }
 
     if (pathname === '/api/plans' && req.method === 'GET') {
